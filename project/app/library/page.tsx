@@ -23,6 +23,7 @@ export default function FoodLibraryPage() {
   const [images, setImages] = useState<FoodImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [uploadName, setUploadName] = useState('');
   const [uploadCat, setUploadCat] = useState('Burgers');
@@ -40,21 +41,33 @@ export default function FoodLibraryPage() {
   const [conflictRefs, setConflictRefs] = useState<Array<{ id: string; title: string }>>([]);
   const [replacementId, setReplacementId] = useState<string>('');
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
-    const params = new URLSearchParams();
-    if (category !== 'all') params.set('category', category);
-    if (search.trim()) params.set('search', search.trim());
-    const res = await fetch(`/api/food-images?${params.toString()}`, { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      setImages(data.images ?? []);
+    try {
+      const params = new URLSearchParams();
+      if (category !== 'all') params.set('category', category);
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+      const res = await fetch(`/api/food-images?${params.toString()}`, { cache: 'no-store', signal });
+      if (res.ok) {
+        const data = await res.json();
+        setImages(data.images ?? []);
+      }
+      setLoading(false);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+      setLoading(false);
     }
-    setLoading(false);
-  }, [category, search]);
+  }, [category, debouncedSearch]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   async function handleBulkUpload(files: FileList) {
@@ -435,7 +448,7 @@ export default function FoodLibraryPage() {
             <Card key={img.id} className="overflow-hidden">
               <div className="aspect-square bg-zinc-900 relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={img.url} alt={img.name} loading="lazy" className="w-full h-full object-cover" />
+                <img src={img.url} alt={img.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 <Badge className="absolute top-2 left-2 bg-zinc-950/85 text-yellow-400 border-0 text-[11px]">
                   {img.category}
                 </Badge>

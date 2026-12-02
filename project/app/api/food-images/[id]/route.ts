@@ -6,7 +6,9 @@ import { computeScheduledPurgeAt, isNotDeletedFilter } from '@/lib/security';
 import type { CanvasElement } from '@/lib/types';
 
 async function findReferencingPosters(imageId: string, imageUrl: string) {
-  const posters = await Poster.find(isNotDeletedFilter()).select('title layout').lean();
+  const posters = await Poster.find(isNotDeletedFilter())
+    .select({ title: 1, 'layout.elements.type': 1, 'layout.elements.foodImageId': 1, 'layout.elements.src': 1 })
+    .lean();
   const refs: Array<{ id: string; title: string }> = [];
   for (const p of posters as Array<Record<string, any>>) {
     const els: CanvasElement[] = p.layout?.elements || [];

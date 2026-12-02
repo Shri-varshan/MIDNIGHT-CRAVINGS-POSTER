@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppShell, PageHeader } from '@/components/app-shell';
@@ -34,31 +34,49 @@ import {
   Archive,
 } from 'lucide-react';
 
-const PRESET_SIZES = [
-  { label: 'Portrait post (4:5)', width: 1080, height: 1350 },
-  { label: 'Square (1:1)', width: 1080, height: 1080 },
-  { label: 'Story / Flyer (9:16)', width: 1080, height: 1920 },
-  { label: 'Landscape Banner (16:9)', width: 1920, height: 1080 },
-];
-
 function PosterPreview({ poster }: { poster: PosterRow }) {
   const [thumb, setThumb] = useState<string | null>(poster.preview_url || null);
+  const [inView, setInView] = useState(Boolean(poster.preview_url));
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (poster.preview_url || inView) return;
+    const node = hostRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [poster.preview_url, inView]);
 
   useEffect(() => {
     if (poster.preview_url) {
       setThumb(poster.preview_url);
       return;
     }
+    if (!inView) return;
     let cancelled = false;
     (async () => {
       try {
+        const cacheKey = `poster:${poster.id}:v${poster.version || 1}:${poster.updated_at || ''}`;
         const url = await renderDocToDataUrl(
           docFromLayout(poster.layout),
           poster.width,
           poster.height,
           poster.background_color || '#09090B',
-          720,
-          'png'
+          480,
+          'webp',
+          cacheKey
         );
         if (!cancelled) setThumb(url);
       } catch {
@@ -68,16 +86,22 @@ function PosterPreview({ poster }: { poster: PosterRow }) {
     return () => {
       cancelled = true;
     };
-  }, [poster]);
+  }, [poster, inView]);
 
   return (
-    <div className="aspect-[4/5] bg-zinc-950 relative overflow-hidden flex items-center justify-center">
+    <div ref={hostRef} className="aspect-[4/5] bg-zinc-950 relative overflow-hidden flex items-center justify-center">
       {thumb ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumb} alt={poster.title} className="w-full h-full object-contain" />
+        <img
+          src={thumb}
+          alt={`${poster.title} poster preview`}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-contain"
+        />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center">
-          <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
+          <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-zinc-500" />
         </div>
       )}
     </div>
@@ -89,28 +113,41 @@ export default function PostersPage() {
   const [posters, setPosters] = useState<PosterRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'draft' | 'final'>('all');
   const [sortBy, setSortBy] = useState<'updatedAt' | 'createdAt'>('updatedAt');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
-    const params = new URLSearchParams();
-    if (filter !== 'all') params.set('status', filter);
-    if (search.trim()) params.set('search', search.trim());
-    params.set('sort', sortBy);
-    const res = await fetch(`/api/posters?${params.toString()}`, { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      setPosters(data.posters ?? []);
+    try {
+      const params = new URLSearchParams();
+      if (filter !== 'all') params.set('status', filter);
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+      params.set('sort', sortBy);
+      const res = await fetch(`/api/posters?${params.toString()}`, { cache: 'no-store', signal });
+      if (res.ok) {
+        const data = await res.json();
+        setPosters(data.posters ?? []);
+      }
+      setLoading(false);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+      setLoading(false);
     }
-    setLoading(false);
-  }, [filter, search, sortBy]);
+  }, [filter, debouncedSearch, sortBy]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   function toggleSelect(id: string) {
@@ -217,8 +254,9 @@ export default function PostersPage() {
 
       <div className="flex flex-col md:flex-row gap-3 mb-6">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+          <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
           <Input
+            aria-label="Search posters"
             placeholder="Search posters..."
             className="pl-9 bg-white"
             value={search}
@@ -233,7 +271,7 @@ export default function PostersPage() {
           </TabsList>
         </Tabs>
         <Select value={sortBy} onValueChange={(v) => setSortBy(v as 'updatedAt' | 'createdAt')}>
-          <SelectTrigger className="w-44 bg-white"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Sort posters" className="w-44 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="updatedAt">Sort: Last modified</SelectItem>
             <SelectItem value="createdAt">Sort: Created date</SelectItem>
@@ -242,7 +280,7 @@ export default function PostersPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div aria-busy="true" aria-label="Loading posters" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="rounded-xl bg-zinc-200 aspect-[4/5] animate-pulse" />
           ))}
@@ -255,7 +293,7 @@ export default function PostersPage() {
               onClick={() => setDialogOpen(true)}
               className="bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold"
             >
-              <FilePlus2 className="h-4 w-4 mr-2" /> New poster
+              <FilePlus2 aria-hidden="true" className="h-4 w-4 mr-2" /> New poster
             </Button>
           </CardContent>
         </Card>
@@ -266,7 +304,7 @@ export default function PostersPage() {
             return (
               <Card key={p.id} className={`overflow-hidden transition-all ${checked ? 'ring-2 ring-yellow-400' : ''}`}>
                 <div className="relative">
-                  <Link href={`/posters/${p.id}/edit`}>
+                  <Link href={`/posters/${p.id}/edit`} aria-label={`Edit poster ${p.title}`}>
                     <PosterPreview poster={p} />
                   </Link>
                   <div className="absolute top-2 left-2 flex items-center gap-1.5">
@@ -274,6 +312,7 @@ export default function PostersPage() {
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleSelect(p.id)}
+                      aria-label={`Select ${p.title} for bulk ZIP export`}
                       className="h-4 w-4 accent-yellow-400 cursor-pointer rounded"
                       title="Select for bulk ZIP export"
                     />
@@ -290,8 +329,13 @@ export default function PostersPage() {
                   <div className="absolute top-2 right-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 bg-white/90 backdrop-blur">
-                          <MoreVertical className="h-4 w-4" />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Actions for ${p.title}`}
+                          className="h-8 w-8 bg-white/90 backdrop-blur"
+                        >
+                          <MoreVertical aria-hidden="true" className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48">

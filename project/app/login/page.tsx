@@ -119,8 +119,9 @@ export default function LoginPage() {
                     <Input
                       id="login-phone"
                       type="tel"
+                      autoComplete="tel"
                       placeholder="+91 98765 43210"
-                      className="pl-9 bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-600"
+                      className="pl-9 bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                       value={loginPhone}
                       onChange={(e) => setLoginPhone(e.target.value)}
                       required
@@ -132,15 +133,16 @@ export default function LoginPage() {
                   <Input
                     id="login-password"
                     type="password"
+                    autoComplete="current-password"
                     placeholder="Your password"
-                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-600"
+                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     required
                   />
                 </div>
                 {loginError && (
-                  <p className="text-sm text-red-400 bg-red-950/50 border border-red-900 rounded-md px-3 py-2">
+                  <p role="alert" aria-live="polite" className="text-sm text-red-400 bg-red-950/50 border border-red-900 rounded-md px-3 py-2">
                     {loginError}
                   </p>
                 )}
@@ -179,8 +181,9 @@ export default function LoginPage() {
                   <Input
                     id="su-name"
                     type="text"
+                    autoComplete="name"
                     placeholder="e.g. Aarav Sharma"
-                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-600"
+                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                     value={suName}
                     onChange={(e) => setSuName(e.target.value)}
                     required
@@ -191,8 +194,9 @@ export default function LoginPage() {
                   <Input
                     id="su-phone"
                     type="tel"
+                    autoComplete="tel"
                     placeholder="+91 98765 43210"
-                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-600"
+                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                     value={suPhone}
                     onChange={(e) => setSuPhone(e.target.value)}
                     required
@@ -203,8 +207,9 @@ export default function LoginPage() {
                   <Input
                     id="su-password"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="At least 8 characters"
-                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-600"
+                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                     value={suPassword}
                     onChange={(e) => setSuPassword(e.target.value)}
                     required
@@ -215,7 +220,7 @@ export default function LoginPage() {
                   The first registered team account becomes Admin; subsequent accounts join as Client Managers.
                 </p>
                 {suError && (
-                  <p className="text-sm text-red-400 bg-red-950/50 border border-red-900 rounded-md px-3 py-2">
+                  <p role="alert" aria-live="polite" className="text-sm text-red-400 bg-red-950/50 border border-red-900 rounded-md px-3 py-2">
                     {suError}
                   </p>
                 )}
@@ -232,11 +237,13 @@ export default function LoginPage() {
             <TabsContent value="recover">
               <form onSubmit={handleRecover} className="space-y-4 pt-3">
                 <div className="space-y-2">
-                  <Label className="text-zinc-300">Registered phone number</Label>
+                  <Label htmlFor="rec-phone" className="text-zinc-300">Registered phone number</Label>
                   <Input
+                    id="rec-phone"
                     type="tel"
+                    autoComplete="tel"
                     placeholder="+91 98765 43210"
-                    className="bg-zinc-800 border-zinc-700 text-zinc-100"
+                    className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                     value={recPhone}
                     onChange={(e) => setRecPhone(e.target.value)}
                     required
@@ -245,24 +252,28 @@ export default function LoginPage() {
                 {recStep === 'verify' && (
                   <>
                     <div className="space-y-2">
-                      <Label className="text-zinc-300">6-digit SMS OTP</Label>
+                      <Label htmlFor="rec-otp" className="text-zinc-300">6-digit SMS OTP</Label>
                       <Input
+                        id="rec-otp"
                         type="text"
+                        inputMode="numeric"
                         maxLength={6}
                         placeholder="123456"
-                        className="bg-zinc-800 border-zinc-700 text-zinc-100"
+                        className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                         value={recOtp}
                         onChange={(e) => setRecOtp(e.target.value)}
                         required
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-zinc-300">New password</Label>
+                      <Label htmlFor="rec-new-pass" className="text-zinc-300">New password</Label>
                       <Input
+                        id="rec-new-pass"
                         type="password"
+                        autoComplete="new-password"
                         minLength={8}
                         placeholder="At least 8 characters"
-                        className="bg-zinc-800 border-zinc-700 text-zinc-100"
+                        className="bg-zinc-800 border-zinc-700 text-zinc-100 placeholder:text-zinc-400"
                         value={recNewPass}
                         onChange={(e) => setRecNewPass(e.target.value)}
                         required
@@ -272,6 +283,8 @@ export default function LoginPage() {
                 )}
                 {recMsg && (
                   <p
+                    role={recMsg.type === 'error' ? 'alert' : 'status'}
+                    aria-live="polite"
                     className={`text-sm rounded-md px-3 py-2 border ${
                       recMsg.type === 'error'
                         ? 'text-red-400 bg-red-950/50 border-red-900'

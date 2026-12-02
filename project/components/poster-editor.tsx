@@ -140,6 +140,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
   const historyRef = useRef<string[]>([]);
   const historyIdxRef = useRef<number>(-1);
   const applyingHistoryRef = useRef(false);
+  const historyDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clipboardRef = useRef<FabricObject[]>([]);
   const clipboardPasteStepRef = useRef(1);
   const keyHandlersRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -290,6 +291,13 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
       // ignore storage quota errors
     }
   }, [recoveryKey]);
+
+  const scheduleHistoryPush = useCallback(() => {
+    if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
+    historyDebounceRef.current = setTimeout(() => {
+      pushHistory();
+    }, 350);
+  }, [pushHistory]);
 
   const elementToFabricObject = useCallback(async (el: CanvasElement): Promise<FabricObject | null> => {
     const common = {
@@ -494,11 +502,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
     (async () => {
       try {
         const endpoint = mode === 'poster' ? `/api/posters/${entityId}` : `/api/templates/${entityId}`;
-        const [entityRes, tplRes, foodRes] = await Promise.all([
-          fetch(endpoint, { cache: 'no-store' }),
-          fetch('/api/templates', { cache: 'no-store' }),
-          fetch('/api/food-images', { cache: 'no-store' }),
-        ]);
+        const entityRes = await fetch(endpoint, { cache: 'no-store' });
 
         if (!entityRes.ok) {
           window.alert(`${mode === 'poster' ? 'Poster' : 'Template'} not found.`);
@@ -508,12 +512,20 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
 
         const entityJson = await entityRes.json();
         const item = mode === 'poster' ? entityJson.poster : entityJson.template;
-        const tplJson = tplRes.ok ? await tplRes.json() : { templates: [] };
-        const foodJson = foodRes.ok ? await foodRes.json() : { images: [] };
         if (disposed) return;
 
-        setTemplates(tplJson.templates ?? []);
-        setFoodImages(foodJson.images ?? []);
+        // Defer secondary library fetches until after editor entity resolves so canvas boots immediately
+        void Promise.all([
+          fetch('/api/templates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { templates: [] })),
+          fetch('/api/food-images', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { images: [] })),
+        ])
+          .then(([tplJson, foodJson]) => {
+            if (disposed) return;
+            setTemplates(tplJson.templates ?? []);
+            setFoodImages(foodJson.images ?? []);
+          })
+          .catch(() => {});
+
         setTitle(item.title || item.name || 'Untitled');
         if (item.category) setCategory(item.category);
         if (item.status) setStatus(item.status);
@@ -533,13 +545,18 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
         setZoom(Number(fitZoom.toFixed(2)));
         setLoading(false);
 
-        // Wait one frame for <canvas> element mount
-        await new Promise((r) => setTimeout(r, 30));
+        // Wait one animation frame for <canvas> element mount
+        await new Promise((r) => requestAnimationFrame(() => r(undefined)));
         if (disposed || !canvasElRef.current) return;
 
+        // Wait briefly for web fonts so slow networks don't block canvas mount, then re-render once ready
         if (typeof document !== 'undefined' && document.fonts?.ready) {
-          await document.fonts.ready.catch(() => {});
+          await Promise.race([
+            document.fonts.ready.catch(() => {}),
+            new Promise<void>((r) => setTimeout(r, 450)),
+          ]);
         }
+        if (disposed || !canvasElRef.current) return;
 
         const fc = new FabricCanvas(canvasElRef.current, {
           width: Math.round(w * fitZoom),
@@ -561,12 +578,24 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
           await fc.loadFromJSON(docLayout.fabricJson);
           fc.backgroundColor = bg;
         } else {
-          for (const el of docLayout.elements || []) {
-            const fo = await elementToFabricObject(el);
+          // Load all canvas images/elements concurrently while preserving exact z-order
+          const fabricObjects = await Promise.all(
+            (docLayout.elements || []).map((el) => elementToFabricObject(el))
+          );
+          if (disposed) return;
+          for (const fo of fabricObjects) {
             if (fo) fc.add(fo);
           }
         }
         fc.renderAll();
+
+        if (typeof document !== 'undefined' && document.fonts?.ready) {
+          void document.fonts.ready.then(() => {
+            if (!disposed && fabricRef.current === fc) {
+              fc.requestRenderAll();
+            }
+          });
+        }
 
         // Check local recovery snapshot
         try {
@@ -592,7 +621,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
         });
         fc.on('text:changed', () => {
           refreshLayersAndSelection();
-          pushHistory();
+          scheduleHistoryPush();
         });
         fc.on('object:moving', (opt) => {
           const target = opt.target;
@@ -616,6 +645,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
 
     return () => {
       disposed = true;
+      if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
       fabricRef.current?.dispose();
       fabricRef.current = null;
     };
@@ -742,7 +772,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
     setSaving(true);
     try {
       const doc = serializeFabricToDoc();
-      const thumbDataUrl = renderAtNativeScale('jpeg', 0.88, Math.min(0.8, 720 / width));
+      const thumbDataUrl = renderAtNativeScale('jpeg', 0.85, Math.min(0.6, 540 / width));
       const endpoint = mode === 'poster' ? `/api/posters/${entityId}` : `/api/templates/${entityId}`;
       const body =
         mode === 'poster'
@@ -819,7 +849,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
     setSaving(true);
     try {
       const doc = serializeFabricToDoc();
-      const thumbDataUrl = renderAtNativeScale('jpeg', 0.88, Math.min(0.8, 720 / width));
+      const thumbDataUrl = renderAtNativeScale('jpeg', 0.85, Math.min(0.6, 540 / width));
       const res = await fetch('/api/templates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

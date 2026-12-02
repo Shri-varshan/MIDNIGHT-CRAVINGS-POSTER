@@ -31,6 +31,14 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
     if (parsed.data.timezone) s.timezone = parsed.data.timezone;
     if (parsed.data.status) s.status = parsed.data.status;
+    await recordActivity({
+      userId: auth.ctx.profile.id,
+      userRole: auth.ctx.profile.role,
+      action: s.status === 'cancelled' ? 'cancelled schedule' : 'updated schedule',
+      entityType: 'schedule',
+      entityId: String(s.posterId || params.id),
+      entityName: 'Scheduled poster',
+    });
     return NextResponse.json({ success: true });
   }
 

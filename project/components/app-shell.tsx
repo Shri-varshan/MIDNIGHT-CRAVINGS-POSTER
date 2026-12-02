@@ -69,10 +69,20 @@ export function AppShell({
     setMobileOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
   if (loading || !profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-950">
-        <Loader2 className="h-8 w-8 animate-spin text-yellow-400" />
+      <div role="status" aria-live="polite" className="min-h-screen flex items-center justify-center bg-zinc-950">
+        <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-yellow-400" />
+        <span className="sr-only">Loading Midnight Cravings Studio...</span>
       </div>
     );
   }
@@ -110,7 +120,7 @@ export function AppShell({
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const active =
             pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
@@ -118,6 +128,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                 active
@@ -125,7 +136,7 @@ export function AppShell({
                   : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
               )}
             >
-              <item.icon className="h-4 w-4 shrink-0" />
+              <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />
               {item.label}
             </Link>
           );
@@ -135,7 +146,11 @@ export function AppShell({
       <div className="border-t border-zinc-800/80 p-3">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-zinc-900 transition-colors">
+            <button
+              type="button"
+              aria-label={`Account menu for ${profile.name}`}
+              className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-zinc-900 transition-colors"
+            >
               <Avatar className="h-8 w-8">
                 <AvatarFallback className="bg-yellow-400/20 text-yellow-400 text-xs font-bold">
                   {initials}
@@ -181,41 +196,54 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-yellow-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-zinc-950 focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <PosterFontLoader />
 
       {/* Mobile header bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-zinc-950 text-white border-b border-zinc-800">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-yellow-400 text-zinc-950">
-            <Flame className="h-4 w-4" />
+            <Flame aria-hidden="true" className="h-4 w-4" />
           </div>
           <span className="font-bold text-sm">Midnight Cravings</span>
         </div>
         <button
+          type="button"
           onClick={() => setMobileOpen(true)}
           className="p-2 text-zinc-300 hover:text-white"
           aria-label="Open menu"
+          aria-expanded={mobileOpen}
         >
-          <Menu className="h-5 w-5" />
+          <Menu aria-hidden="true" className="h-5 w-5" />
         </button>
       </header>
 
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-60 flex-col bg-zinc-950 text-zinc-300 border-r border-zinc-800">
+      <aside aria-label="Studio sidebar" className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-60 flex-col bg-zinc-950 text-zinc-300 border-r border-zinc-800">
         {sidebarBody}
       </aside>
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          className="lg:hidden fixed inset-0 z-50 flex"
+        >
+          <div className="fixed inset-0 bg-black/60" aria-hidden="true" onClick={() => setMobileOpen(false)} />
           <aside className="relative z-10 flex w-64 flex-col bg-zinc-950 text-zinc-300">
             {sidebarBody}
           </aside>
         </div>
       )}
 
-      <main className="lg:pl-60">
+      <main id="main-content" tabIndex={-1} className="lg:pl-60 outline-none">
         {fullBleed ? (
           children
         ) : (

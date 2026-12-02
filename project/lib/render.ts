@@ -164,14 +164,44 @@ function drawImageElement(
   }
 }
 
+const globalImagePromiseCache = new Map<string, Promise<HTMLImageElement>>();
+const thumbDataUrlCache = new Map<string, string>();
+const MAX_THUMB_CACHE = 120;
+
 export async function loadImageEl(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+  const existing = globalImagePromiseCache.get(src);
+  if (existing) return existing;
+
+  const p = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Failed to load image: ${src}`));
+    img.onerror = () => {
+      globalImagePromiseCache.delete(src);
+      reject(new Error(`Failed to load image: ${src}`));
+    };
     img.src = src;
   });
+
+  if (globalImagePromiseCache.size > 200) {
+    const firstKey = globalImagePromiseCache.keys().next().value;
+    if (firstKey) globalImagePromiseCache.delete(firstKey);
+  }
+  globalImagePromiseCache.set(src, p);
+  return p;
+}
+
+async function waitForFontsFast(timeoutMs = 500): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts?.ready) return;
+  try {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+  } catch {
+    // ignore font timeout
+  }
 }
 
 export async function renderDocToCanvas(
@@ -182,13 +212,7 @@ export async function renderDocToCanvas(
   imageCache: Map<string, HTMLImageElement | HTMLCanvasElement>,
   selectedId: string | null = null
 ): Promise<HTMLCanvasElement> {
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    try {
-      await document.fonts.ready;
-    } catch {
-      // ignore font loading timeout
-    }
-  }
+  await waitForFontsFast(500);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -283,25 +307,69 @@ export async function exportDoc(
   URL.revokeObjectURL(url);
 }
 
+// Concurrency limiter (max 2 concurrent offscreen thumbnail renders to keep UI at 60fps)
+let activeThumbJobs = 0;
+const thumbWaiters: Array<() => void> = [];
+
+async function runWithThumbSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeThumbJobs >= 2) {
+    await new Promise<void>((resolve) => thumbWaiters.push(resolve));
+  }
+  activeThumbJobs++;
+  try {
+    return await task();
+  } finally {
+    activeThumbJobs--;
+    const next = thumbWaiters.shift();
+    if (next) next();
+  }
+}
+
 export async function renderDocToDataUrl(
   doc: CanvasDoc,
   width: number,
   height: number,
   background: string,
   maxWidth: number,
-  format: 'png' | 'jpg' = 'jpg'
+  format: 'png' | 'jpg' | 'webp' = 'jpg',
+  cacheKey?: string
 ): Promise<string> {
-  const cache = await preloadDocImages(doc);
-  const scale = Math.min(1, maxWidth / Math.max(1, width));
-  const canvas = await renderDocToCanvas(doc, width, height, background, cache);
-  const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-  if (scale < 1) {
-    const small = document.createElement('canvas');
-    small.width = Math.max(1, Math.round(width * scale));
-    small.height = Math.max(1, Math.round(height * scale));
-    const ctx = small.getContext('2d')!;
-    ctx.drawImage(canvas, 0, 0, small.width, small.height);
-    return small.toDataURL(mime, 0.85);
+  if (cacheKey) {
+    const cached = thumbDataUrlCache.get(cacheKey);
+    if (cached) return cached;
   }
-  return canvas.toDataURL(mime, 0.9);
+
+  return runWithThumbSlot(async () => {
+    if (cacheKey) {
+      const recheck = thumbDataUrlCache.get(cacheKey);
+      if (recheck) return recheck;
+    }
+    const cache = await preloadDocImages(doc);
+    const scale = Math.min(1, maxWidth / Math.max(1, width));
+    const canvas = await renderDocToCanvas(doc, width, height, background, cache);
+    const mime =
+      format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
+    let outUrl: string;
+    if (scale < 1) {
+      const small = document.createElement('canvas');
+      small.width = Math.max(1, Math.round(width * scale));
+      small.height = Math.max(1, Math.round(height * scale));
+      const ctx = small.getContext('2d')!;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, small.width, small.height);
+      outUrl = small.toDataURL(mime, 0.86);
+    } else {
+      outUrl = canvas.toDataURL(mime, 0.9);
+    }
+
+    if (cacheKey) {
+      if (thumbDataUrlCache.size >= MAX_THUMB_CACHE) {
+        const oldest = thumbDataUrlCache.keys().next().value;
+        if (oldest) thumbDataUrlCache.delete(oldest);
+      }
+      thumbDataUrlCache.set(cacheKey, outUrl);
+    }
+    return outUrl;
+  });
 }

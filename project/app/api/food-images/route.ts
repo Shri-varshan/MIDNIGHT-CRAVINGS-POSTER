@@ -68,7 +68,9 @@ export async function GET(request: Request) {
 
   const [imagesCount, activePosters] = await Promise.all([
     FoodImage.countDocuments(),
-    Poster.find(isNotDeletedFilter()).select('title layout').lean(),
+    Poster.find(isNotDeletedFilter())
+      .select({ title: 1, 'layout.elements.type': 1, 'layout.elements.foodImageId': 1 })
+      .lean(),
   ]);
 
   if (imagesCount === 0) {

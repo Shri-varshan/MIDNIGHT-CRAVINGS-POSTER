@@ -86,6 +86,14 @@ export async function PUT(request: Request) {
       b.colors = { primary: d.primary_color, secondary: d.secondary_color };
       b.footer = d.footer;
       b.updatedAt = new Date().toISOString();
+      await recordActivity({
+        userId: auth.ctx.profile.id,
+        userRole: auth.ctx.profile.role,
+        action: 'updated branding',
+        entityType: 'branding',
+        entityId: String(b._id),
+        entityName: b.restaurantName,
+      });
       return NextResponse.json({ branding: serializeBranding(b) });
     }
 

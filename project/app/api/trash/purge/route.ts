@@ -40,9 +40,25 @@ export async function DELETE(request: Request) {
 
   if (isLocalDevNoDb()) {
     const store = getDevStore();
-    if (entityType === 'poster') store.posters = store.posters.filter((p) => p._id !== entityId);
-    else if (entityType === 'template') store.templates = store.templates.filter((t) => t._id !== entityId);
-    else store.foodImages = store.foodImages.filter((f) => f._id !== entityId);
+    let title = entityId;
+    if (entityType === 'poster') {
+      title = store.posters.find((p) => p._id === entityId)?.title || entityId;
+      store.posters = store.posters.filter((p) => p._id !== entityId);
+    } else if (entityType === 'template') {
+      title = store.templates.find((t) => t._id === entityId)?.name || entityId;
+      store.templates = store.templates.filter((t) => t._id !== entityId);
+    } else {
+      title = store.foodImages.find((f) => f._id === entityId)?.name || entityId;
+      store.foodImages = store.foodImages.filter((f) => f._id !== entityId);
+    }
+    await recordActivity({
+      userId: auth.ctx.profile.id,
+      userRole: auth.ctx.profile.role,
+      action: 'permanently deleted',
+      entityType,
+      entityId,
+      entityName: title,
+    });
     return NextResponse.json({ success: true });
   }
 

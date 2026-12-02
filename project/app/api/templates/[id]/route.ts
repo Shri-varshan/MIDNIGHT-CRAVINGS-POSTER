@@ -10,11 +10,20 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   if (!auth.ok) return auth.response;
 
   if (isLocalDevNoDb()) {
-    const tpl = getDevStore().templates.find((t) => t._id === params.id);
+    const store = getDevStore();
+    const tpl = store.templates.find((t) => t._id === params.id);
     if (!tpl) return NextResponse.json({ error: 'Template not found.' }, { status: 404 });
+    const versions = store.templateVersions.filter((v) => v.templateId === params.id);
     return NextResponse.json({
       template: serializeTemplate(tpl, auth.ctx.profile.id),
-      versions: [],
+      versions: versions.map((v) => ({
+        id: String(v._id),
+        version: v.version,
+        name: v.name,
+        note: v.note || '',
+        changed_by_name: v.changedBy?.name || 'System',
+        created_at: v.createdAt,
+      })),
     });
   }
 
@@ -69,6 +78,14 @@ export async function PATCH(request: Request, { params }: { params: { id: string
           updatedAt: now,
         };
         store.templates.unshift(copy);
+        await recordActivity({
+          userId: uid,
+          userRole: auth.ctx.profile.role,
+          action: 'duplicated',
+          entityType: 'template',
+          entityId: copy._id,
+          entityName: copy.name,
+        });
         return NextResponse.json({ template: serializeTemplate(copy, uid) });
       }
       if (body.name !== undefined) tpl.name = String(body.name).trim() || tpl.name;
@@ -79,6 +96,24 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (body.previewUrl !== undefined) tpl.previewUrl = body.previewUrl;
       tpl.version = (tpl.version || 1) + 1;
       tpl.updatedAt = new Date().toISOString();
+      store.templateVersions.unshift({
+        _id: newDevId(),
+        templateId: tpl._id,
+        version: tpl.version,
+        name: tpl.name,
+        note: body.note || 'Updated template layout',
+        changedBy: { name: auth.ctx.profile.name },
+        createdAt: tpl.updatedAt,
+      });
+      await recordActivity({
+        userId: uid,
+        userRole: auth.ctx.profile.role,
+        action: 'edited',
+        entityType: 'template',
+        entityId: tpl._id,
+        entityName: tpl.name,
+        details: body.note ? String(body.note) : '',
+      });
       return NextResponse.json({ template: serializeTemplate(tpl, uid) });
     }
 
@@ -174,6 +209,14 @@ export async function DELETE(_request: Request, { params }: { params: { id: stri
     tpl.deletedAt = now.toISOString();
     tpl.deletedBy = { _id: auth.ctx.profile.id, name: auth.ctx.profile.name };
     tpl.scheduledPurgeAt = purgeAt.toISOString();
+    await recordActivity({
+      userId: auth.ctx.profile.id,
+      userRole: auth.ctx.profile.role,
+      action: 'moved to trash',
+      entityType: 'template',
+      entityId: tpl._id,
+      entityName: tpl.name,
+    });
     return NextResponse.json({ success: true, scheduled_purge_at: purgeAt });
   }
 

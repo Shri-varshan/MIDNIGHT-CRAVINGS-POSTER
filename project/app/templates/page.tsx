@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppShell, PageHeader } from '@/components/app-shell';
@@ -29,28 +29,52 @@ import {
 } from 'lucide-react';
 
 function TemplatePreview({ template }: { template: TemplateRow }) {
-  // Always render from the live editable canvas layout unless the template has a saved snapshot (data:)
-  // so what you see on the template card matches 100% what opens in the editor.
+  // Use saved data: snapshot if edited in studio; otherwise lazily render crisp 480px WebP preview once near viewport.
   const hasSavedCanvasThumb = Boolean(template.preview_url && template.preview_url.startsWith('data:'));
   const [thumb, setThumb] = useState<string | null>(
     hasSavedCanvasThumb ? template.preview_url || null : null
   );
+  const [inView, setInView] = useState(hasSavedCanvasThumb);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (hasSavedCanvasThumb || inView) return;
+    const node = hostRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasSavedCanvasThumb, inView]);
 
   useEffect(() => {
     if (hasSavedCanvasThumb && template.preview_url) {
       setThumb(template.preview_url);
       return;
     }
+    if (!inView) return;
     let cancelled = false;
     (async () => {
       try {
+        const cacheKey = `tpl:${template.id}:v${template.version || 1}:${template.updated_at || ''}`;
         const url = await renderDocToDataUrl(
           docFromLayout(template.layout),
           template.width,
           template.height,
           template.layout?.backgroundColor || '#09090B',
-          720,
-          'png'
+          480,
+          'webp',
+          cacheKey
         );
         if (!cancelled) setThumb(url);
       } catch {
@@ -60,16 +84,22 @@ function TemplatePreview({ template }: { template: TemplateRow }) {
     return () => {
       cancelled = true;
     };
-  }, [template, hasSavedCanvasThumb]);
+  }, [template, hasSavedCanvasThumb, inView]);
 
   return (
-    <div className="aspect-[4/5] bg-zinc-950 relative overflow-hidden flex items-center justify-center">
+    <div ref={hostRef} className="aspect-[4/5] bg-zinc-950 relative overflow-hidden flex items-center justify-center">
       {thumb ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumb} alt={template.name} className="w-full h-full object-contain" />
+        <img
+          src={thumb}
+          alt={`${template.name} template preview`}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-contain"
+        />
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-zinc-500">
-          Generating preview...
+        <div className="absolute inset-0 flex items-center justify-center text-xs text-zinc-400">
+          {inView ? 'Rendering preview...' : 'Loading...'}
         </div>
       )}
     </div>
@@ -81,6 +111,7 @@ export default function TemplatesPage() {
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
 
@@ -92,28 +123,42 @@ export default function TemplatesPage() {
   const [flatImageUrl, setFlatImageUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (category !== 'all') params.set('category', category);
-    if (search.trim()) params.set('search', search.trim());
-    if (favoritesOnly) params.set('favorites', 'true');
-    const res = await fetch(`/api/templates?${params.toString()}`, { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      setTemplates(data.templates ?? []);
-    }
-    setLoading(false);
-  }, [category, search, favoritesOnly]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    void load();
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (category !== 'all') params.set('category', category);
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+      if (favoritesOnly) params.set('favorites', 'true');
+      const res = await fetch(`/api/templates?${params.toString()}`, { cache: 'no-store', signal });
+      if (res.ok) {
+        const data = await res.json();
+        setTemplates(data.templates ?? []);
+      }
+      setLoading(false);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+      setLoading(false);
+    }
+  }, [category, debouncedSearch, favoritesOnly]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
-  async function useTemplate(tpl: TemplateRow) {
+  async function openTemplateInEditor(tpl: TemplateRow) {
     if (usingTemplateId) return;
     setUsingTemplateId(tpl.id);
+    setActionError(null);
     try {
       const res = await fetch('/api/posters', {
         method: 'POST',
@@ -124,13 +169,17 @@ export default function TemplatesPage() {
           height: tpl.height,
           backgroundColor: tpl.layout?.backgroundColor || '#09090B',
           templateId: tpl.id,
-          layout: JSON.parse(JSON.stringify(tpl.layout || { elements: [] })),
         }),
       });
       if (res.ok) {
         const data = await res.json();
         router.push(`/posters/${data.poster.id}/edit`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err.error || 'Could not create poster from template.');
       }
+    } catch {
+      setActionError('Network error while opening template.');
     } finally {
       setUsingTemplateId(null);
     }
@@ -260,8 +309,9 @@ export default function TemplatesPage() {
 
       <div className="flex flex-col md:flex-row gap-3 mb-6">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+          <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
           <Input
+            aria-label="Search templates"
             placeholder="Search templates..."
             className="pl-9 bg-white"
             value={search}
@@ -269,7 +319,7 @@ export default function TemplatesPage() {
           />
         </div>
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="w-56 bg-white"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by template category" className="w-56 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All categories</SelectItem>
             {TEMPLATE_CATEGORIES.map((c) => (
@@ -280,14 +330,21 @@ export default function TemplatesPage() {
         <Button
           variant={favoritesOnly ? 'default' : 'outline'}
           onClick={() => setFavoritesOnly((v) => !v)}
+          aria-pressed={favoritesOnly}
           className={favoritesOnly ? 'bg-zinc-950 text-yellow-400' : 'bg-white'}
         >
-          <Star className="h-4 w-4 mr-1.5" /> Favorites
+          <Star aria-hidden="true" className="h-4 w-4 mr-1.5" /> Favorites
         </Button>
       </div>
 
+      {actionError && (
+        <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div aria-busy="true" aria-label="Loading templates" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="rounded-xl bg-zinc-200 aspect-[4/5] animate-pulse" />
           ))}
@@ -296,29 +353,35 @@ export default function TemplatesPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {templates.map((tpl) => (
             <Card key={tpl.id} className="overflow-hidden flex flex-col">
-              <div
-                className="relative cursor-pointer group"
-                onClick={() => void useTemplate(tpl)}
-                title={`Open "${tpl.name}" in Poster Editor`}
-              >
-                <TemplatePreview template={tpl} />
+              <div className="relative group">
+                <button
+                  type="button"
+                  onClick={() => void openTemplateInEditor(tpl)}
+                  aria-label={`Use template ${tpl.name} in Poster Editor`}
+                  className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400"
+                >
+                  <TemplatePreview template={tpl} />
+                </button>
                 {usingTemplateId === tpl.id && (
-                  <div className="absolute inset-0 bg-zinc-950/75 flex items-center justify-center text-yellow-400 text-xs font-semibold">
+                  <div role="status" className="absolute inset-0 bg-zinc-950/75 flex items-center justify-center text-yellow-400 text-xs font-semibold">
                     <Loader2 className="h-5 w-5 animate-spin mr-2" /> Opening...
                   </div>
                 )}
-                <Badge className="absolute top-2 left-2 bg-zinc-950/90 text-yellow-400 border-0 text-[11px]">
+                <Badge className="absolute top-2 left-2 bg-zinc-950/90 text-yellow-400 border-0 text-[11px] pointer-events-none">
                   {tpl.category}
                 </Badge>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     void toggleFavorite(tpl);
                   }}
                   className="absolute top-2 right-2 rounded-full p-1.5 bg-zinc-950/80 text-white hover:text-yellow-400"
+                  aria-label={tpl.is_favorite ? `Remove ${tpl.name} from favorites` : `Favorite ${tpl.name}`}
+                  aria-pressed={Boolean(tpl.is_favorite)}
                   title="Favorite template"
                 >
-                  <Star className={`h-4 w-4 ${tpl.is_favorite ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                  <Star aria-hidden="true" className={`h-4 w-4 ${tpl.is_favorite ? 'fill-yellow-400 text-yellow-400' : ''}`} />
                 </button>
               </div>
               <CardContent className="p-4 flex-1 flex flex-col justify-between gap-3">
@@ -332,26 +395,26 @@ export default function TemplatesPage() {
                   <Button
                     size="sm"
                     disabled={usingTemplateId === tpl.id}
-                    onClick={() => void useTemplate(tpl)}
+                    onClick={() => void openTemplateInEditor(tpl)}
                     className="flex-1 bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold"
                   >
                     {usingTemplateId === tpl.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
                     ) : (
-                      <Wand2 className="h-3.5 w-3.5 mr-1" />
+                      <Wand2 aria-hidden="true" className="h-3.5 w-3.5 mr-1" />
                     )}
                     Use
                   </Button>
-                  <Link href={`/templates/${tpl.id}/edit`}>
-                    <Button size="sm" variant="outline" title="Edit template">
-                      <Pencil className="h-3.5 w-3.5" />
+                  <Link href={`/templates/${tpl.id}/edit`} aria-label={`Edit template ${tpl.name}`}>
+                    <Button size="sm" variant="outline" aria-label={`Edit template ${tpl.name}`} title="Edit template">
+                      <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
                     </Button>
                   </Link>
-                  <Button size="sm" variant="outline" onClick={() => void duplicateTemplate(tpl)} title="Duplicate">
-                    <Copy className="h-3.5 w-3.5" />
+                  <Button size="sm" variant="outline" onClick={() => void duplicateTemplate(tpl)} aria-label={`Duplicate template ${tpl.name}`} title="Duplicate">
+                    <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                   </Button>
-                  <Button size="sm" variant="outline" className="text-red-600" onClick={() => void deleteTemplate(tpl)} title="Move to trash">
-                    <Trash2 className="h-3.5 w-3.5" />
+                  <Button size="sm" variant="outline" className="text-red-600" onClick={() => void deleteTemplate(tpl)} aria-label={`Move ${tpl.name} to trash`} title="Move to trash">
+                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               </CardContent>

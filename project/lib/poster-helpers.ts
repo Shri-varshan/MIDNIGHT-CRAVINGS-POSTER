@@ -73,7 +73,9 @@ export async function syncPosterLayersAndUsage(posterId: string, layout: unknown
     );
   }
 
-  const activePosters = await Poster.find(isNotDeletedFilter()).select('layout').lean();
+  const activePosters = await Poster.find(isNotDeletedFilter())
+    .select({ 'layout.elements.type': 1, 'layout.elements.foodImageId': 1 })
+    .lean();
   const usageMap = new Map<string, number>();
   for (const ap of activePosters) {
     const els: CanvasElement[] = ap.layout?.elements || [];
@@ -85,8 +87,13 @@ export async function syncPosterLayersAndUsage(posterId: string, layout: unknown
       }
     }
   }
-  await FoodImage.updateMany({}, { usageCount: 0 });
+  const bulkOps: Parameters<typeof FoodImage.bulkWrite>[0] = [
+    { updateMany: { filter: { usageCount: { $ne: 0 } }, update: { $set: { usageCount: 0 } } } },
+  ];
   for (const [foodId, count] of Array.from(usageMap.entries())) {
-    await FoodImage.updateOne({ _id: foodId }, { usageCount: count }).catch(() => {});
+    bulkOps.push({
+      updateOne: { filter: { _id: foodId }, update: { $set: { usageCount: count } } },
+    });
   }
+  await FoodImage.bulkWrite(bulkOps, { ordered: false }).catch(() => {});
 }

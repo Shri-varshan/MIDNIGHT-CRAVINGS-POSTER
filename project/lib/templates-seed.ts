@@ -323,7 +323,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1546,
     backgroundColor: '#083430',
-    bgSrc: '/assets/templates/bg_pure_veg.png',
+    bgSrc: '/assets/templates/bg_pure_veg.webp',
     previewUrl: '/assets/templates/mc_pure_veg.jpg',
     foreground: [
       ...makeDishCircle({ id: 'veg1', label: 'Mushroom Rice', src: '/assets/food/tight/mushroom_rice.jpg', cx: 190, cy: 625, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
@@ -405,7 +405,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1581,
     backgroundColor: '#FAD207',
-    bgSrc: '/assets/templates/bg_special_biryani.png',
+    bgSrc: '/assets/templates/bg_special_biryani.webp',
     previewUrl: '/assets/templates/mc_special_biryani.jpg',
     foreground: [
       {
@@ -505,7 +505,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1603,
     backgroundColor: '#0B0C0E',
-    bgSrc: '/assets/templates/bg_shawarma_80.png',
+    bgSrc: '/assets/templates/bg_shawarma_80.webp',
     previewUrl: '/assets/templates/mc_shawarma_80.jpg',
     foreground: [
       {
@@ -658,7 +658,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1520,
     backgroundColor: '#180607',
-    bgSrc: '/assets/templates/bg_royal_takeaway.png',
+    bgSrc: '/assets/templates/bg_royal_takeaway.webp',
     previewUrl: '/assets/templates/mc_royal_takeaway.jpg',
     foreground: [
       {
@@ -766,7 +766,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1473,
     backgroundColor: '#0B0D12',
-    bgSrc: '/assets/templates/bg_anniversary.png',
+    bgSrc: '/assets/templates/bg_anniversary.webp',
     previewUrl: '/assets/templates/mc_anniversary.jpg',
     foreground: [
       ...makeDishCircle({ id: 'an1', label: 'Chicken Tandoori', src: '/assets/food/tight/chicken_tandoori.jpg', cx: 295, cy: 695, size: 280, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
@@ -825,7 +825,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1456,
     backgroundColor: '#FACE08',
-    bgSrc: '/assets/templates/bg_yellow_classic.png',
+    bgSrc: '/assets/templates/bg_yellow_classic.webp',
     previewUrl: '/assets/templates/mc_yellow_classic.jpg',
     foreground: [
       ...makeDishCircle({ id: 'yl1', label: 'Chicken Tandoori', src: '/assets/food/tight/chicken_tandoori.jpg', cx: 280, cy: 568, size: 355, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
@@ -960,7 +960,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     width: 1080,
     height: 1343,
     backgroundColor: '#09090B',
-    bgSrc: '/assets/templates/bg_storefront.png',
+    bgSrc: '/assets/templates/bg_storefront.webp',
     previewUrl: '/assets/templates/mc_storefront.jpg',
     foreground: [
       ...makeDishCircle({ id: 'sf-dish', label: 'Special Shawarma ₹80', src: '/assets/food/shawarma_wrap.jpg', cx: 880, cy: 615, size: 220, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15' }),
