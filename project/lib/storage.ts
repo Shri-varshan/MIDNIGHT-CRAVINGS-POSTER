@@ -3,7 +3,9 @@ import path from 'path';
 import crypto from 'crypto';
 import { sanitizeSegment, signMediaPath } from './security';
 
-const LOCAL_STORAGE_ROOT = path.resolve(process.cwd(), 'storage', 'uploads');
+const LOCAL_STORAGE_ROOT = process.env.VERCEL
+  ? path.join('/tmp', 'midnight-cravings-uploads')
+  : path.resolve(process.cwd(), 'storage', 'uploads');
 
 export interface StoredObject {
   storageKey: string;

@@ -122,6 +122,8 @@ const CUSTOM_KEYS = ['mcId', 'mcRoleTag', 'mcFoodImageId', 'mcName', 'mcSrc', 'm
 
 FabricObject.ownDefaults.originX = 'left';
 FabricObject.ownDefaults.originY = 'top';
+FabricObject.ownDefaults.minScaleLimit = 0.02;
+Textbox.ownDefaults.objectCaching = false;
 
 function getMeta(obj: FabricObject, key: string): any {
   return (obj as any)[key];
@@ -173,7 +175,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
 
   // Dialogs
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportScale, setExportScale] = useState<number>(1);
+  const [exportScale, setExportScale] = useState<number>(2);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleDate, setScheduleDate] = useState('');
@@ -1550,7 +1552,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
 
   function doExport(format: 'png' | 'jpg') {
     if (!fabricRef.current) return;
-    const dataUrl = renderAtNativeScale(format === 'png' ? 'png' : 'jpeg', 0.94, exportScale);
+    const dataUrl = renderAtNativeScale(format === 'png' ? 'png' : 'jpeg', 0.96, exportScale);
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = `${title.replace(/[^a-zA-Z0-9-_ ]/g, '') || 'poster'}_${Math.round(width * exportScale)}x${Math.round(height * exportScale)}.${format}`;
@@ -1560,7 +1562,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
 
   function openPreview() {
     if (!fabricRef.current) return;
-    setPreviewUrl(renderAtNativeScale('png', 1, Math.min(1, 900 / width)));
+    setPreviewUrl(renderAtNativeScale('png', 1, 1));
   }
 
   async function applySchedule() {

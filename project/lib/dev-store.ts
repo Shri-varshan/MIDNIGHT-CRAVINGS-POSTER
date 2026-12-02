@@ -5,7 +5,7 @@ import { STARTER_TEMPLATES } from './templates-seed';
 import type { UserRole } from './types';
 
 export function isLocalDevNoDb(): boolean {
-  return process.env.NODE_ENV !== 'production' && !process.env.MONGODB_URI;
+  return !process.env.MONGODB_URI;
 }
 
 export function newDevId(): string {
@@ -40,7 +40,7 @@ export interface DevStore {
   jwtSecret: string;
 }
 
-const CURRENT_SEED_VERSION = 10;
+const CURRENT_SEED_VERSION = 11;
 const g = globalThis as typeof globalThis & { __mcDevStore?: DevStore };
 
 export function getDevStore(): DevStore {
