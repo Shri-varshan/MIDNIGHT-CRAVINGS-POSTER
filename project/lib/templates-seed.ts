@@ -326,12 +326,12 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     bgSrc: '/assets/templates/bg_pure_veg.webp',
     previewUrl: '/assets/templates/mc_pure_veg.jpg',
     foreground: [
-      ...makeDishCircle({ id: 'veg1', label: 'Mushroom Rice', src: '/assets/food/tight/mushroom_rice.jpg', cx: 190, cy: 625, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
-      ...makeDishCircle({ id: 'veg2', label: 'Paneer Butter Masala', src: '/assets/food/tight/paneer_butter_masala.jpg', cx: 540, cy: 625, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
-      ...makeDishCircle({ id: 'veg3', label: 'Paneer Tikka', src: '/assets/food/paneer_tikka.jpg', cx: 890, cy: 625, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
-      ...makeDishCircle({ id: 'veg4', label: 'Gopi Noodles', src: '/assets/food/tight/gopi_noodles.jpg', cx: 190, cy: 980, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
-      ...makeDishCircle({ id: 'veg5', label: 'Paneer Gravy', src: '/assets/food/tight/paneer_gravy.jpg', cx: 540, cy: 980, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
-      ...makeDishCircle({ id: 'veg6', label: 'Naan & Butter Roti', src: '/assets/food/tight/naan_roti.jpg', cx: 890, cy: 980, size: 300, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
+      ...makeDishCircle({ id: 'veg1', label: 'Mushroom Rice', src: '/assets/food/tight/mushroom_rice.jpg', cx: 190, cy: 615, size: 276, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
+      ...makeDishCircle({ id: 'veg2', label: 'Paneer Butter Masala', src: '/assets/food/tight/paneer_butter_masala.jpg', cx: 540, cy: 615, size: 276, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
+      ...makeDishCircle({ id: 'veg3', label: 'Paneer Tikka', src: '/assets/food/paneer_tikka.jpg', cx: 890, cy: 615, size: 276, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
+      ...makeDishCircle({ id: 'veg4', label: 'Gopi Noodles', src: '/assets/food/tight/gopi_noodles.jpg', cx: 190, cy: 985, size: 276, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
+      ...makeDishCircle({ id: 'veg5', label: 'Paneer Gravy', src: '/assets/food/tight/paneer_gravy.jpg', cx: 540, cy: 985, size: 276, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
+      ...makeDishCircle({ id: 'veg6', label: 'Naan & Butter Roti', src: '/assets/food/tight/naan_roti.jpg', cx: 890, cy: 985, size: 276, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#115E59', ringPad: 3, labelPosition: 'top' }),
       {
         id: 'pv-loc',
         name: 'Location Info',
@@ -769,10 +769,10 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     bgSrc: '/assets/templates/bg_anniversary.webp',
     previewUrl: '/assets/templates/mc_anniversary.jpg',
     foreground: [
-      ...makeDishCircle({ id: 'an1', label: 'Chicken Tandoori', src: '/assets/food/tight/chicken_tandoori.jpg', cx: 295, cy: 695, size: 280, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
-      ...makeDishCircle({ id: 'an2', label: 'Biryani', src: '/assets/food/tight/biryani_bowl.jpg', cx: 785, cy: 695, size: 280, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
-      ...makeDishCircle({ id: 'an3', label: 'Noodles', src: '/assets/food/tight/noodles_bowl.jpg', cx: 295, cy: 965, size: 260, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
-      ...makeDishCircle({ id: 'an4', label: 'Fried Rice', src: '/assets/food/tight/fried_rice_bowl.jpg', cx: 785, cy: 965, size: 260, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
+      ...makeDishCircle({ id: 'an1', label: 'Chicken Tandoori', src: '/assets/food/tight/chicken_tandoori.jpg', cx: 295, cy: 622, size: 242, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
+      ...makeDishCircle({ id: 'an2', label: 'Briyani', src: '/assets/food/tight/biryani_bowl.jpg', cx: 785, cy: 622, size: 242, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
+      ...makeDishCircle({ id: 'an3', label: 'Noodles', src: '/assets/food/tight/noodles_bowl.jpg', cx: 295, cy: 922, size: 242, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
+      ...makeDishCircle({ id: 'an4', label: 'Fried Rice', src: '/assets/food/tight/fried_rice_bowl.jpg', cx: 785, cy: 922, size: 242, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15', ringPad: 2 }),
       {
         id: 'an-time',
         name: 'Kitchen Timing',
@@ -828,10 +828,10 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     bgSrc: '/assets/templates/bg_yellow_classic.webp',
     previewUrl: '/assets/templates/mc_yellow_classic.jpg',
     foreground: [
-      ...makeDishCircle({ id: 'yl1', label: 'Chicken Tandoori', src: '/assets/food/tight/chicken_tandoori.jpg', cx: 280, cy: 568, size: 355, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
-      ...makeDishCircle({ id: 'yl2', label: 'Biryani', src: '/assets/food/tight/biryani_bowl.jpg', cx: 795, cy: 568, size: 355, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
-      ...makeDishCircle({ id: 'yl3', label: 'Noodles', src: '/assets/food/tight/noodles_bowl.jpg', cx: 280, cy: 955, size: 345, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
-      ...makeDishCircle({ id: 'yl4', label: 'Fried Rice', src: '/assets/food/tight/fried_rice_bowl.jpg', cx: 795, cy: 955, size: 345, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
+      ...makeDishCircle({ id: 'yl1', label: 'Chicken Tandoori', src: '/assets/food/tight/chicken_tandoori.jpg', cx: 280, cy: 550, size: 320, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
+      ...makeDishCircle({ id: 'yl2', label: 'Briyani', src: '/assets/food/tight/biryani_bowl.jpg', cx: 795, cy: 550, size: 320, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
+      ...makeDishCircle({ id: 'yl3', label: 'Noodles', src: '/assets/food/tight/noodles_bowl.jpg', cx: 280, cy: 930, size: 320, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
+      ...makeDishCircle({ id: 'yl4', label: 'Fried Rice', src: '/assets/food/tight/fried_rice_bowl.jpg', cx: 795, cy: 930, size: 320, labelBg: '#09090B', labelColor: '#FFFFFF', ringColor: '#09090B', ringPad: 2 }),
       {
         id: 'yl-time',
         name: 'Kitchen Timing',
