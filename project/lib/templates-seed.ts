@@ -216,17 +216,17 @@ function makeDishCircle(opts: {
 }): CanvasElement[] {
   const r = Math.round(opts.size / 2);
   const pad = opts.ringPad ?? 3;
-  const pillW = Math.round(opts.size * (opts.label.length > 15 ? 0.98 : 0.84));
-  const pillH = opts.label.length > 16 ? 44 : 38;
-  const txtW = pillW - 14;
+  const pillW = Math.round(opts.size * (opts.label.length > 15 ? 1.04 : 0.9));
+  const pillH = opts.label.length > 16 ? 46 : 42;
+  const txtW = pillW - 12;
   const fontSize =
     opts.size <= 185
-      ? 13
-      : opts.label.length > 17
-      ? 14
-      : opts.label.length > 13
       ? 16
-      : 19;
+      : opts.label.length > 17
+      ? 15
+      : opts.label.length > 13
+      ? 17
+      : 20;
 
   const pillX =
     opts.labelPosition === 'bottom_left'

@@ -16,7 +16,7 @@ import {
 } from 'fabric';
 import { AppShell } from '@/components/app-shell';
 import { uploadToMedia } from '@/lib/activity';
-import { FONT_LABELS, FONT_OPTIONS, normalizeHex, uid } from '@/lib/canvas';
+import { FONT_LABELS, FONT_OPTIONS, normalizeHex, textColorOn, uid } from '@/lib/canvas';
 import { MENU_CATALOG, MENU_CATEGORIES, type MenuDishItem } from '@/lib/menu-catalog';
 import type { CanvasDoc, CanvasElement, FoodImage, PosterStatus, TemplateRow } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -123,6 +123,13 @@ const CUSTOM_KEYS = ['mcId', 'mcRoleTag', 'mcFoodImageId', 'mcName', 'mcSrc', 'm
 FabricObject.ownDefaults.originX = 'left';
 FabricObject.ownDefaults.originY = 'top';
 FabricObject.ownDefaults.minScaleLimit = 0.02;
+FabricObject.ownDefaults.cornerSize = 8;
+FabricObject.ownDefaults.touchCornerSize = 14;
+FabricObject.ownDefaults.padding = 4;
+FabricObject.ownDefaults.transparentCorners = false;
+FabricObject.ownDefaults.cornerColor = '#FFFFFF';
+FabricObject.ownDefaults.cornerStrokeColor = '#09090B';
+FabricObject.ownDefaults.borderColor = '#38BDF8';
 Textbox.ownDefaults.objectCaching = false;
 
 function getMeta(obj: FabricObject, key: string): any {
@@ -344,6 +351,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
         lineHeight: el.lineHeight || 1.2,
         charSpacing: (el.letterSpacing || 0) * 20,
       });
+      obj.setControlsVisibility({ mt: false, mb: false });
     } else if (el.type === 'shape') {
       if (el.shape === 'ellipse') {
         obj = new Ellipse({
@@ -615,6 +623,19 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
         fc.on('selection:created', refreshLayersAndSelection);
         fc.on('selection:updated', refreshLayersAndSelection);
         fc.on('selection:cleared', refreshLayersAndSelection);
+        fc.on('mouse:dblclick', (opt) => {
+          const target = opt.target;
+          if (!target || target.lockMovementX) return;
+          if (target instanceof Textbox) {
+            target.enterEditing();
+            target.selectAll();
+            fc.renderAll();
+            return;
+          }
+          if (!(target instanceof FabricImage) && !(target instanceof Group)) {
+            editOrAddTextForShape(target);
+          }
+        });
         fc.on('object:modified', () => {
           refreshLayersAndSelection();
           pushHistory();
@@ -933,10 +954,13 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
       textAlign: 'left',
       lineHeight: 1.15,
     });
+    tb.setControlsVisibility({ mt: false, mb: false });
     setMeta(tb, 'mcId', uid());
     setMeta(tb, 'mcName', label);
     fc.add(tb);
     fc.setActiveObject(tb);
+    tb.enterEditing();
+    tb.selectAll();
     fc.renderAll();
     refreshLayersAndSelection();
     pushHistory();
@@ -1270,8 +1294,87 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
       delete patch.targetHeight;
     }
 
+    if (active instanceof Textbox && patch.text !== undefined && active.isEditing) {
+      active.exitEditing();
+    }
+
     active.set(patch);
     active.setCoords();
+    fc.renderAll();
+    refreshLayersAndSelection();
+    pushHistory();
+  }
+
+  function editOrAddTextForShape(shapeObj?: FabricObject | null) {
+    const fc = fabricRef.current;
+    const shape = shapeObj || fc?.getActiveObject();
+    if (!fc || !shape || shape instanceof Textbox || shape instanceof FabricImage || shape instanceof Group) {
+      return;
+    }
+
+    const sLeft = shape.left ?? 0;
+    const sTop = shape.top ?? 0;
+    const sW = shape.getScaledWidth();
+    const sH = shape.getScaledHeight();
+
+    // Find any editable Textbox sitting on/inside this shape or pill
+    const objs = fc.getObjects();
+    let match: Textbox | null = null;
+    let bestDist = Infinity;
+    for (const o of objs) {
+      if (!(o instanceof Textbox) || o.lockMovementX || o.visible === false) continue;
+      const cx = (o.left ?? 0) + o.getScaledWidth() / 2;
+      const cy = (o.top ?? 0) + o.getScaledHeight() / 2;
+      if (cx >= sLeft - 24 && cx <= sLeft + sW + 24 && cy >= sTop - 24 && cy <= sTop + sH + 24) {
+        const dist = Math.hypot(cx - (sLeft + sW / 2), cy - (sTop + sH / 2));
+        if (dist < bestDist) {
+          bestDist = dist;
+          match = o;
+        }
+      }
+    }
+
+    if (match) {
+      fc.setActiveObject(match);
+      match.enterEditing();
+      match.selectAll();
+      fc.renderAll();
+      refreshLayersAndSelection();
+      return;
+    }
+
+    // Create a centered high-contrast Textbox right inside the shape/pill
+    const shapeFill = typeof shape.fill === 'string' ? normalizeHex(shape.fill, '#FACC15') : '#FACC15';
+    const fontSize = Math.max(15, Math.min(48, Math.round(sH * 0.45)));
+    const tbWidth = Math.max(48, Math.round(sW - 14));
+    const tb = new Textbox('EDIT TEXT', {
+      originX: 'left',
+      originY: 'top',
+      left: Math.round(sLeft + (sW - tbWidth) / 2),
+      top: Math.round(sTop + Math.max(4, (sH - fontSize * 1.15) / 2)),
+      width: tbWidth,
+      fontSize,
+      fontFamily: 'Montserrat, sans-serif',
+      fontWeight: 800,
+      fill: textColorOn(shapeFill),
+      textAlign: 'center',
+      lineHeight: 1.15,
+    });
+    tb.setControlsVisibility({ mt: false, mb: false });
+    setMeta(tb, 'mcId', uid());
+    setMeta(tb, 'mcRoleTag', 'dish_name');
+    setMeta(tb, 'mcName', `${getMeta(shape, 'mcName') || 'Shape'} Text`);
+    setMeta(tb, 'mcUppercase', true);
+
+    const shapeIdx = objs.indexOf(shape);
+    if (shapeIdx >= 0 && typeof (fc as any).insertAt === 'function') {
+      (fc as any).insertAt(shapeIdx + 1, tb);
+    } else {
+      fc.add(tb);
+    }
+    fc.setActiveObject(tb);
+    tb.enterEditing();
+    tb.selectAll();
     fc.renderAll();
     refreshLayersAndSelection();
     pushHistory();
@@ -2067,9 +2170,13 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
                       <Label className="text-xs">Text content</Label>
                       <Textarea
                         rows={3}
+                        placeholder="Type words here..."
                         value={selectedProps.text ?? ''}
                         onChange={(e) => updateActiveObject({ text: e.target.value })}
                       />
+                      <p className="text-[11px] text-zinc-500">
+                        Type in the box above or double-click any text / pill on the poster to edit directly.
+                      </p>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -2281,6 +2388,13 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
 
                 {selectedProps.type === 'shape' && (
                   <div className="space-y-2.5">
+                    <Button
+                      size="sm"
+                      onClick={() => editOrAddTextForShape()}
+                      className="w-full bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold text-xs"
+                    >
+                      <Type className="h-3.5 w-3.5 mr-1.5" /> Edit / Add Words in This Box
+                    </Button>
                     <div className="rounded-lg border border-yellow-300 bg-yellow-50/70 p-2.5 space-y-2">
                       <Label className="text-xs font-semibold text-zinc-900">Put image inside this shape</Label>
                       <div className="grid grid-cols-2 gap-1.5">
