@@ -34,16 +34,20 @@ import {
   Loader2,
   Menu,
   X,
+  ChevronDown,
 } from 'lucide-react';
 
-const BASE_NAV = [
+const DAILY_NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/posters', label: 'Posters', icon: FileStack },
   { href: '/templates', label: 'Templates', icon: Images },
-  { href: '/library', label: 'Food Library', icon: Library },
-  { href: '/import', label: 'AI Poster Import', icon: Sparkles },
-  { href: '/schedule', label: 'Scheduling', icon: CalendarClock },
+  { href: '/import', label: 'Reuse Other Poster', icon: Sparkles },
+  { href: '/posters', label: 'My Posters', icon: FileStack },
+  { href: '/library', label: 'Food Photos', icon: Library },
   { href: '/branding', label: 'Branding', icon: Palette },
+];
+
+const EXTRA_NAV = [
+  { href: '/schedule', label: 'Scheduling', icon: CalendarClock },
   { href: '/trash', label: 'Trash', icon: Trash2 },
   { href: '/history', label: 'Activity', icon: History },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -60,6 +64,10 @@ export function AppShell({
   const router = useRouter();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const secondaryRoutes = ['/schedule', '/trash', '/history', '/settings', '/users'];
+  const onSecondaryRoute = secondaryRoutes.some((r) => pathname.startsWith(r));
 
   useEffect(() => {
     if (!loading && !profile) router.replace('/login');
@@ -87,10 +95,12 @@ export function AppShell({
     );
   }
 
-  const navItems =
+  const extraItems =
     profile.role === 'admin'
-      ? [...BASE_NAV, { href: '/users', label: 'Team Accounts', icon: Users }]
-      : BASE_NAV;
+      ? [...EXTRA_NAV, { href: '/users', label: 'Team Accounts', icon: Users }]
+      : EXTRA_NAV;
+
+  const showMore = moreOpen || onSecondaryRoute;
 
   const initials = (profile.name || 'MC')
     .split(' ')
@@ -121,7 +131,7 @@ export function AppShell({
       </div>
 
       <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navItems.map((item) => {
+        {DAILY_NAV.map((item) => {
           const active =
             pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
           return (
@@ -133,7 +143,7 @@ export function AppShell({
                 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                 active
                   ? 'bg-yellow-400 text-zinc-950 font-semibold shadow-sm'
-                  : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                  : 'text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100'
               )}
             >
               <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -141,6 +151,44 @@ export function AppShell({
             </Link>
           );
         })}
+
+        <div className="pt-3 mt-3 border-t border-zinc-800/80">
+          <button
+            type="button"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={showMore}
+            className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/70 transition-colors"
+          >
+            <span>More Tools</span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn('h-3.5 w-3.5 transition-transform', showMore && 'rotate-180')}
+            />
+          </button>
+          {showMore && (
+            <div className="mt-1 space-y-0.5">
+              {extraItems.map((item) => {
+                const active = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-yellow-400 text-zinc-950 font-semibold shadow-sm'
+                        : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                    )}
+                  >
+                    <item.icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </nav>
 
       <div className="border-t border-zinc-800/80 p-3">

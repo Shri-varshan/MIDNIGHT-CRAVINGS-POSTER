@@ -52,16 +52,38 @@ export async function runAnalysisJobInBackground(jobId: string, storageKey: stri
     });
 
     const base64 = `data:${stored.mimeType};base64,${stored.buffer.toString('base64')}`;
-    const res = await fetch(`${baseUrl}/v1/analyze`, {
-      method: 'POST',
-      headers: aiHeaders(),
-      body: JSON.stringify({ image_base64: base64 }),
-      signal: AbortSignal.timeout(90_000),
-    });
+    let data: any = null;
+    try {
+      const res = await fetch(`${baseUrl}/v1/analyze`, {
+        method: 'POST',
+        headers: aiHeaders(),
+        body: JSON.stringify({ image_base64: base64 }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (res.ok) {
+        data = await res.json();
+      }
+    } catch {
+      // Python CV service optional (e.g. serverless Vercel) — fall back cleanly to built-in Studio mode
+      data = null;
+    }
 
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`AI service returned HTTP ${res.status}: ${txt}`);
+    if (!data) {
+      await updateJobState(jobId, {
+        status: 'ready_for_review',
+        progress: 100,
+        currentStep: 'Ready for Midnight Cravings replacement',
+        workingUrl: null,
+        inpaintedUrl: null,
+        ocrResults: [],
+        regions: [],
+        warnings: [
+          'Opened in Free Browser Poster Reuse mode — use "Erase Old Text / Logo" and "Stamp Midnight Cravings" directly in Studio.',
+        ],
+        providerInfo: { ocr_engine: 'built_in_browser_studio' },
+        error: null,
+      });
+      return;
     }
 
     await updateJobState(jobId, {
@@ -69,8 +91,6 @@ export async function runAnalysisJobInBackground(jobId: string, storageKey: stri
       progress: 72,
       currentStep: 'Reconstructing background & masks',
     });
-
-    const data = await res.json();
 
     let workingUrl: string | null = null;
     let inpaintedUrl: string | null = null;

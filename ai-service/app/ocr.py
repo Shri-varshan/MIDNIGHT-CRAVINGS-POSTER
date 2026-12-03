@@ -234,21 +234,19 @@ def detect_text_regions(img: Image.Image) -> tuple[list[DetectedTextRegion], str
     except Exception as exc:
         warnings.append(f"PaddleOCR failed ({exc}); falling back.")
 
-    if os.getenv("OPENAI_API_KEY") or os.getenv("GEMINI_API_KEY"):
+    use_paid_llm = os.getenv("AI_ENABLE_PAID_LLM", "").lower() in {"1", "true", "yes"}
+    if use_paid_llm and (os.getenv("OPENAI_API_KEY") or os.getenv("GEMINI_API_KEY")):
         try:
             regions, engine, llm_warnings = _run_vision_llm_ocr(img)
             return regions, engine, warnings + llm_warnings
         except Exception as exc:
             safe_err = re.sub(r"key=[^&\s)]+", "key=[REDACTED]", str(exc))
-            if "403" in safe_err:
-                warnings.append("Gemini API key returned 403 (enable billing in AI Studio or use PaddleOCR); falling back to structural box detection.")
-            else:
-                warnings.append(f"Vision LLM OCR unavailable ({safe_err[:120]}); falling back to structural text-box detection.")
+            warnings.append(f"Optional Vision LLM skipped ({safe_err[:80]}); using free offline region detection.")
 
     boxes = _detect_candidate_text_boxes(img)
     warnings.append(
-        "No dedicated OCR engine (PaddleOCR or OPENAI_API_KEY/GEMINI_API_KEY) is active. "
-        "Detected structural text bounding boxes with low confidence for manual text entry/review."
+        "Free offline region detection active (no monthly AI subscription needed). "
+        "Erase old text/logos cleanly or enter replacement words directly."
     )
     candidates: list[DetectedTextRegion] = []
     for idx, box in enumerate(boxes):

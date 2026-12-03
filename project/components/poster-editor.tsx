@@ -74,6 +74,8 @@ import {
   Sparkles,
   RotateCcw,
   UtensilsCrossed,
+  Eraser,
+  BadgeCheck,
 } from 'lucide-react';
 
 interface EditorProps {
@@ -176,6 +178,10 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
   const [zoom, setZoom] = useState(0.5);
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [panMode, setPanMode] = useState(false);
+  const [eraseMode, setEraseMode] = useState(false);
+  const [erasePreview, setErasePreview] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const eraseDragRef = useRef<{ startX: number; startY: number } | null>(null);
+  const canvasBoxRef = useRef<HTMLDivElement | null>(null);
   const [layers, setLayers] = useState<LayerSummary[]>([]);
   const [selectedProps, setSelectedProps] = useState<SelectedProps | null>(null);
   const [canUndo, setCanUndo] = useState(false);
@@ -632,7 +638,8 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
             fc.renderAll();
             return;
           }
-          if (!(target instanceof FabricImage) && !(target instanceof Group)) {
+          const roleTag = getMeta(target, 'mcRoleTag');
+          if ((!(target instanceof FabricImage) || roleTag === 'decorative') && !(target instanceof Group)) {
             editOrAddTextForShape(target);
           }
         });
@@ -1308,7 +1315,8 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
   function editOrAddTextForShape(shapeObj?: FabricObject | null) {
     const fc = fabricRef.current;
     const shape = shapeObj || fc?.getActiveObject();
-    if (!fc || !shape || shape instanceof Textbox || shape instanceof FabricImage || shape instanceof Group) {
+    const isDecorativeImg = shape instanceof FabricImage && getMeta(shape, 'mcRoleTag') === 'decorative';
+    if (!fc || !shape || shape instanceof Textbox || (shape instanceof FabricImage && !isDecorativeImg) || shape instanceof Group) {
       return;
     }
 
@@ -1372,6 +1380,269 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
     } else {
       fc.add(tb);
     }
+    fc.setActiveObject(tb);
+    tb.enterEditing();
+    tb.selectAll();
+    fc.renderAll();
+    refreshLayersAndSelection();
+    pushHistory();
+  }
+
+  async function applySeamlessEraseBox(boxX: number, boxY: number, boxW: number, boxH: number) {
+    const fc = fabricRef.current;
+    if (!fc || boxW < 8 || boxH < 8) return;
+    // Snapshot underlying canvas at native 1:1 resolution, sample surrounding border pixels, and interpolate seamless patch
+    fc.discardActiveObject();
+    const prevZoom = fc.getZoom();
+    fc.setZoom(1);
+    fc.setDimensions({ width, height });
+    fc.renderAll();
+    const fullSnapUrl = fc.toDataURL({ format: 'png', multiplier: 1 });
+    fc.setZoom(prevZoom);
+    fc.setDimensions({ width: Math.round(width * prevZoom), height: Math.round(height * prevZoom) });
+    fc.renderAll();
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = fullSnapUrl;
+    });
+
+    const sx = Math.max(0, Math.round(boxX));
+    const sy = Math.max(0, Math.round(boxY));
+    const sw = Math.min(width - sx, Math.round(boxW));
+    const sh = Math.min(height - sy, Math.round(boxH));
+    if (sw < 4 || sh < 4) return;
+
+    const pad = 6;
+    const rx0 = Math.max(0, sx - pad);
+    const ry0 = Math.max(0, sy - pad);
+    const rx1 = Math.min(width, sx + sw + pad);
+    const ry1 = Math.min(height, sy + sh + pad);
+    const rw = rx1 - rx0;
+    const rh = ry1 - ry0;
+
+    const roiCanvas = document.createElement('canvas');
+    roiCanvas.width = rw;
+    roiCanvas.height = rh;
+    const rctx = roiCanvas.getContext('2d')!;
+    rctx.drawImage(img, rx0, ry0, rw, rh, 0, 0, rw, rh);
+    const roiData = rctx.getImageData(0, 0, rw, rh);
+    const px = roiData.data;
+
+    // Fill inner region using inverse-distance weighted interpolation from the 4 clean border edges
+    const ix0 = sx - rx0;
+    const iy0 = sy - ry0;
+    const ix1 = ix0 + sw - 1;
+    const iy1 = iy0 + sh - 1;
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = sw;
+    outCanvas.height = sh;
+    const octx = outCanvas.getContext('2d')!;
+    const outData = octx.createImageData(sw, sh);
+    const out = outData.data;
+
+    for (let y = 0; y < sh; y++) {
+      const ry = iy0 + y;
+      const topIdx = (Math.max(0, iy0 - 2) * rw + ix0) * 4;
+      const botIdx = (Math.min(rh - 1, iy1 + 2) * rw + ix0) * 4;
+      const wyTop = 1 / Math.max(1, y + 1);
+      const wyBot = 1 / Math.max(1, sh - y);
+
+      for (let x = 0; x < sw; x++) {
+        const rx = ix0 + x;
+        const tIdx = topIdx + x * 4;
+        const bIdx = botIdx + x * 4;
+        const lIdx = (ry * rw + Math.max(0, ix0 - 2)) * 4;
+        const rIdx = (ry * rw + Math.min(rw - 1, ix1 + 2)) * 4;
+
+        const wxLeft = 1 / Math.max(1, x + 1);
+        const wxRight = 1 / Math.max(1, sw - x);
+        const wSum = wyTop + wyBot + wxLeft + wxRight;
+
+        const dst = (y * sw + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const val =
+            (px[tIdx + c] * wyTop + px[bIdx + c] * wyBot + px[lIdx + c] * wxLeft + px[rIdx + c] * wxRight) / wSum;
+          out[dst + c] = Math.round(val);
+        }
+        out[dst + 3] = 255;
+      }
+    }
+    octx.putImageData(outData, 0, 0);
+
+    const patchUrl = outCanvas.toDataURL('image/png');
+    const patchObj = await FabricImage.fromURL(patchUrl);
+    patchObj.set({
+      originX: 'left',
+      originY: 'top',
+      left: sx,
+      top: sy,
+      width: sw,
+      height: sh,
+    });
+    setMeta(patchObj, 'mcId', uid());
+    setMeta(patchObj, 'mcRoleTag', 'decorative');
+    setMeta(patchObj, 'mcName', 'Seamless Erase Patch');
+    setMeta(patchObj, 'mcSrc', patchUrl);
+    fc.add(patchObj);
+    fc.setActiveObject(patchObj);
+    fc.renderAll();
+    refreshLayersAndSelection();
+    pushHistory();
+  }
+
+  async function stampMidnightCravingsBranding() {
+    const fc = fabricRef.current;
+    if (!fc) return;
+    let brand = {
+      restaurant_name: 'MIDNIGHT CRAVINGS',
+      tagline: 'GOOD FOOD · BETTER NIGHTS',
+      phone: '75500 33109 / 75500 33209',
+      address: 'KKD Nagar, Chennai 6th Block',
+      footer: 'OPEN 7PM TO 3AM · FREE DELIVERY WITHIN 3KM',
+    };
+    try {
+      const res = await fetch('/api/branding', { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        if (d.branding) {
+          brand = {
+            restaurant_name: (d.branding.restaurant_name || brand.restaurant_name).toUpperCase(),
+            tagline: d.branding.tagline || brand.tagline,
+            phone: d.branding.phone || brand.phone,
+            address: d.branding.address || brand.address,
+            footer: d.branding.footer || brand.footer,
+          };
+        }
+      }
+    } catch {
+      // use Midnight Cravings defaults cleanly
+    }
+
+    const headerBg = new Rect({
+      originX: 'left',
+      originY: 'top',
+      left: Math.round(width * 0.08),
+      top: 28,
+      width: Math.round(width * 0.84),
+      height: 112,
+      rx: 20,
+      ry: 20,
+      fill: '#09090B',
+      stroke: '#FACC15',
+      strokeWidth: 3,
+      opacity: 0.94,
+    });
+    setMeta(headerBg, 'mcId', uid());
+    setMeta(headerBg, 'mcName', 'MC Header Bar');
+    setMeta(headerBg, 'mcRoleTag', 'decorative');
+
+    const headerTxt = new Textbox(brand.restaurant_name, {
+      originX: 'left',
+      originY: 'top',
+      left: Math.round(width * 0.1),
+      top: 42,
+      width: Math.round(width * 0.8),
+      fontSize: Math.round(width * 0.058),
+      fontFamily: 'Bebas Neue, sans-serif',
+      fontWeight: 700,
+      fill: '#FACC15',
+      textAlign: 'center',
+      lineHeight: 1.05,
+    });
+    headerTxt.setControlsVisibility({ mt: false, mb: false });
+    setMeta(headerTxt, 'mcId', uid());
+    setMeta(headerTxt, 'mcName', 'Midnight Cravings Title');
+    setMeta(headerTxt, 'mcRoleTag', 'brand_name');
+
+    const footerBg = new Rect({
+      originX: 'left',
+      originY: 'top',
+      left: 36,
+      top: height - 134,
+      width: width - 72,
+      height: 102,
+      rx: 18,
+      ry: 18,
+      fill: '#09090B',
+      stroke: '#FACC15',
+      strokeWidth: 2,
+      opacity: 0.95,
+    });
+    setMeta(footerBg, 'mcId', uid());
+    setMeta(footerBg, 'mcName', 'MC Contact Bar');
+    setMeta(footerBg, 'mcRoleTag', 'decorative');
+
+    const footerTxt = new Textbox(`ORDER NOW: ${brand.phone}\n${brand.address} · ${brand.footer}`, {
+      originX: 'left',
+      originY: 'top',
+      left: 56,
+      top: height - 118,
+      width: width - 112,
+      fontSize: Math.max(20, Math.round(width * 0.023)),
+      fontFamily: 'Montserrat, sans-serif',
+      fontWeight: 800,
+      fill: '#FFFFFF',
+      textAlign: 'center',
+      lineHeight: 1.32,
+    });
+    footerTxt.setControlsVisibility({ mt: false, mb: false });
+    setMeta(footerTxt, 'mcId', uid());
+    setMeta(footerTxt, 'mcName', 'MC Contact Info');
+    setMeta(footerTxt, 'mcRoleTag', 'brand_contact');
+
+    fc.add(headerBg, headerTxt, footerBg, footerTxt);
+    fc.setActiveObject(headerTxt);
+    fc.renderAll();
+    refreshLayersAndSelection();
+    pushHistory();
+  }
+
+  async function addBrushLabelBanner() {
+    const fc = fabricRef.current;
+    if (!fc) return;
+    const ribbonW = 280;
+    const ribbonH = 58;
+    const left = Math.round((width - ribbonW) / 2);
+    const top = Math.round(height * 0.45);
+    const ribbon = await FabricImage.fromURL('/assets/ribbons/brush_yellow.webp', { crossOrigin: 'anonymous' });
+    ribbon.set({
+      originX: 'left',
+      originY: 'top',
+      left,
+      top,
+      scaleX: ribbonW / (ribbon.width || ribbonW),
+      scaleY: ribbonH / (ribbon.height || ribbonH),
+      angle: -2,
+    });
+    setMeta(ribbon, 'mcId', uid());
+    setMeta(ribbon, 'mcName', 'Yellow Brush Banner');
+    setMeta(ribbon, 'mcRoleTag', 'decorative');
+    setMeta(ribbon, 'mcSrc', '/assets/ribbons/brush_yellow.webp');
+    setMeta(ribbon, 'mcFit', 'contain');
+
+    const tb = new Textbox('DISH NAME', {
+      originX: 'left',
+      originY: 'top',
+      left: left + 22,
+      top: top + 12,
+      width: ribbonW - 44,
+      fontSize: 30,
+      fontFamily: 'Bebas Neue, sans-serif',
+      fontWeight: 700,
+      fill: '#09090B',
+      textAlign: 'center',
+      angle: -2,
+    });
+    tb.setControlsVisibility({ mt: false, mb: false });
+    setMeta(tb, 'mcId', uid());
+    setMeta(tb, 'mcName', 'Dish Label');
+    setMeta(tb, 'mcRoleTag', 'dish_name');
+
+    fc.add(ribbon, tb);
     fc.setActiveObject(tb);
     tb.enterEditing();
     tb.selectAll();
@@ -1967,16 +2238,45 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
                   }}
                 />
 
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400 pt-1">Shapes & Badges</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <Button variant="outline" size="sm" onClick={() => addShapePreset('rect')}>
-                    <Square className="h-3.5 w-3.5 mr-1" /> Box
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400 pt-1">Shapes &amp; Brush Banners</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Button variant="outline" size="sm" onClick={() => void addBrushLabelBanner()}>
+                    <Type className="h-3.5 w-3.5 mr-1" /> Brush Label
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => addShapePreset('ellipse')}>
                     <CircleIcon className="h-3.5 w-3.5 mr-1" /> Circle
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => addShapePreset('rect')}>
+                    <Square className="h-3.5 w-3.5 mr-1" /> Box
+                  </Button>
                   <Button variant="outline" size="sm" onClick={() => addShapePreset('badge')}>
                     Pill
+                  </Button>
+                </div>
+
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Reuse Other Poster Tools (Free)
+                  </p>
+                  <Button
+                    variant={eraseMode ? 'default' : 'outline'}
+                    size="sm"
+                    className={`w-full justify-start text-xs ${eraseMode ? 'bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold' : 'bg-white'}`}
+                    onClick={() => {
+                      setEraseMode((v) => !v);
+                      setPanMode(false);
+                    }}
+                  >
+                    <Eraser className="h-3.5 w-3.5 mr-1.5" />
+                    {eraseMode ? 'Drag box on poster to erase...' : 'Erase Old Name / Logo / Price'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-start text-xs bg-white"
+                    onClick={() => void stampMidnightCravingsBranding()}
+                  >
+                    <BadgeCheck className="h-3.5 w-3.5 mr-1.5 text-yellow-600" /> Stamp Midnight Cravings
                   </Button>
                 </div>
 
@@ -1986,7 +2286,7 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
                   className="w-full bg-zinc-950 text-yellow-400 hover:bg-zinc-800"
                   onClick={() => setCopyOpen(true)}
                 >
-                  <Sparkles className="h-3.5 w-3.5 mr-1.5" /> AI Promotional Copywriter
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5" /> Promotional Copy Helper
                 </Button>
               </TabsContent>
 
@@ -2140,8 +2440,55 @@ export function PosterStudioEditor({ mode, entityId }: EditorProps) {
               </button>
             </div>
 
-            <div className="shadow-2xl border border-zinc-300 bg-zinc-950">
-              <canvas ref={canvasElRef} />
+            <div
+              ref={canvasBoxRef}
+              className={`relative shadow-2xl border border-zinc-300 bg-zinc-950 ${eraseMode ? 'cursor-crosshair select-none' : ''}`}
+              onPointerDown={(e) => {
+                if (!eraseMode || !canvasBoxRef.current) return;
+                e.stopPropagation();
+                const rect = canvasBoxRef.current.getBoundingClientRect();
+                const sx = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                const sy = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                eraseDragRef.current = { startX: sx, startY: sy };
+                setErasePreview({ left: sx, top: sy, width: 0, height: 0 });
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (!eraseMode || !eraseDragRef.current || !canvasBoxRef.current) return;
+                const rect = canvasBoxRef.current.getBoundingClientRect();
+                const cx = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                const cy = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                const s = eraseDragRef.current;
+                setErasePreview({
+                  left: Math.min(s.startX, cx),
+                  top: Math.min(s.startY, cy),
+                  width: Math.abs(cx - s.startX),
+                  height: Math.abs(cy - s.startY),
+                });
+              }}
+              onPointerUp={() => {
+                if (!eraseMode || !eraseDragRef.current) return;
+                const box = erasePreview;
+                eraseDragRef.current = null;
+                setErasePreview(null);
+                setEraseMode(false);
+                if (box && box.width >= 6 && box.height >= 6) {
+                  void applySeamlessEraseBox(box.left / zoom, box.top / zoom, box.width / zoom, box.height / zoom);
+                }
+              }}
+            >
+              <canvas ref={canvasElRef} className={eraseMode ? 'pointer-events-none' : ''} />
+              {erasePreview && (
+                <div
+                  className="absolute border-2 border-dashed border-yellow-400 bg-yellow-400/20 pointer-events-none"
+                  style={{
+                    left: erasePreview.left,
+                    top: erasePreview.top,
+                    width: erasePreview.width,
+                    height: erasePreview.height,
+                  }}
+                />
+              )}
             </div>
           </div>
 

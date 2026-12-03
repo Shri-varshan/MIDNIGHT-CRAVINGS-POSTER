@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppShell, PageHeader } from '@/components/app-shell';
+import { uploadToMedia } from '@/lib/activity';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -106,22 +107,83 @@ export default function AiImportPage() {
     void loadJobs();
   }
 
+  async function handleDirectStudio(file: File) {
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const up = await uploadToMedia(file, 'originals', file.name);
+      if (up.error || !up.url) {
+        setUploadError(up.error || 'Could not upload poster.');
+        return;
+      }
+      const w = up.width && up.width >= 100 ? up.width : 1080;
+      const h = up.height && up.height >= 100 ? up.height : 1350;
+      const baseTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const res = await fetch('/api/posters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: baseTitle ? `Midnight Cravings — ${baseTitle}` : 'Midnight Cravings Reused Poster',
+          width: w,
+          height: h,
+          backgroundColor: '#09090B',
+          originalPosterUrl: up.url,
+          layout: {
+            backgroundColor: '#09090B',
+            elements: [
+              {
+                id: 'reused-poster-bg',
+                name: 'Other Restaurant Poster',
+                roleTag: 'background',
+                type: 'image',
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+                src: up.url,
+                fit: 'cover',
+                rotation: 0,
+                opacity: 1,
+                locked: true,
+                visible: true,
+              },
+            ],
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setUploadError(data.error || 'Could not open poster in studio.');
+        return;
+      }
+      router.push(`/posters/${data.poster.id}/edit`);
+    } catch {
+      setUploadError('Failed to open poster.');
+    } finally {
+      setUploading(false);
+    }
+  }
+
   return (
     <AppShell>
       <PageHeader
-        title="AI External Poster Import"
-        description="Upload a reference JPG or PNG poster. Our Python CV pipeline detects text, segments food regions, reconstructs background, and swaps Midnight Cravings branding."
+        title="Reuse Other Restaurant Poster"
+        description="100% free & zero monthly AI subscription: upload any restaurant poster, erase their name/logo cleanly, stamp Midnight Cravings & your dishes, and download HD."
       />
 
-      {aiStatus && !aiStatus.connected && (
-        <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 flex items-start gap-3 text-sm text-amber-950">
-          <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">Python FastAPI AI Service Offline</p>
-            <p className="text-xs text-amber-800 mt-1">{aiStatus.error}</p>
-          </div>
+      <div className="mb-6 rounded-xl border border-zinc-200 bg-white p-4 flex items-start gap-3 text-sm text-zinc-700">
+        <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold text-zinc-900">
+            {aiStatus?.connected
+              ? 'Free Offline Region Detector + Studio Erase Tools Active'
+              : 'Free Browser Studio Reuse Mode Active (No Paid API Keys Needed)'}
+          </p>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Upload any restaurant design cleanly. Erase old logos/words seamlessly in one drag and drop your Midnight Cravings dishes & contact bar on top.
+          </p>
         </div>
-      )}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
@@ -130,14 +192,25 @@ export default function AiImportPage() {
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-950 text-yellow-400 mb-4">
                 <Sparkles className="h-7 w-7" />
               </div>
-              <h2 className="text-lg font-bold text-zinc-900">Upload reference poster (JPG or PNG)</h2>
+              <h2 className="text-lg font-bold text-zinc-900">Upload any restaurant poster (JPG, PNG, WebP)</h2>
               <p className="text-sm text-zinc-500 mt-1 max-w-md mx-auto">
-                An immutable original source copy is saved automatically. Long-running analysis runs asynchronously with real step progress.
+                Open straight in the Studio to erase old text/logos & stamp Midnight Cravings, or run free box detection first.
               </p>
+              <input
+                id="ai-poster-direct"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleDirectStudio(f);
+                  e.target.value = '';
+                }}
+              />
               <input
                 id="ai-poster-upload"
                 type="file"
-                accept="image/png,image/jpeg"
+                accept="image/png,image/jpeg,image/webp"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -145,15 +218,25 @@ export default function AiImportPage() {
                   e.target.value = '';
                 }}
               />
-              <Button
-                disabled={uploading}
-                onClick={() => document.getElementById('ai-poster-upload')?.click()}
-                className="mt-5 bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold"
-              >
-                {uploading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
-                Select reference poster
-              </Button>
-              {uploadError && <p className="text-sm text-red-600 mt-3">{uploadError}</p>}
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  disabled={uploading}
+                  onClick={() => document.getElementById('ai-poster-direct')?.click()}
+                  className="bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold"
+                >
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
+                  Open Straight in Studio (Instant)
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={uploading}
+                  onClick={() => document.getElementById('ai-poster-upload')?.click()}
+                  className="bg-white"
+                >
+                  Auto-Detect & Erase First
+                </Button>
+              </div>
+              {uploadError && <p role="alert" className="text-sm text-red-600 mt-3">{uploadError}</p>}
             </div>
 
             {activeJob && (

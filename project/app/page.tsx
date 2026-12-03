@@ -109,18 +109,18 @@ export default function DashboardPage() {
             Launch tonight’s promo in minutes
           </h2>
           <p className="text-sm text-zinc-400 max-w-2xl">
-            Pick a structured Midnight Cravings template or upload an external poster to detect text, replace branding, and swap dishes selectively.
+            Pick a real Midnight Cravings template to swap dishes and words in seconds, or upload any restaurant poster to replace branding free without monthly AI subscriptions.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <Link href="/templates">
-            <Button variant="secondary" className="bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-0">
-              Browse {stats.totalTemplates} templates
+            <Button className="bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold">
+              Pick real template ({stats.totalTemplates})
             </Button>
           </Link>
-          <Link href="/posters/new">
-            <Button className="bg-yellow-400 hover:bg-yellow-300 text-zinc-950 font-semibold">
-              Start designing
+          <Link href="/import">
+            <Button variant="secondary" className="bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-0">
+              Reuse other poster
             </Button>
           </Link>
         </div>

@@ -40,7 +40,7 @@ export interface DevStore {
   jwtSecret: string;
 }
 
-const CURRENT_SEED_VERSION = 14;
+const CURRENT_SEED_VERSION = 16;
 const g = globalThis as typeof globalThis & { __mcDevStore?: DevStore };
 
 export function getDevStore(): DevStore {

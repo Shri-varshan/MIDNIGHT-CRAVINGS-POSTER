@@ -201,6 +201,14 @@ function mcFooterElements(opts: {
   ];
 }
 
+function ribbonForColor(hex: string): string {
+  const c = hex.trim().toLowerCase();
+  if (c === '#09090b' || c === '#000000' || c === '#18181b') return '/assets/ribbons/brush_black.webp';
+  if (c === '#b91c1c' || c === '#991b1b' || c === '#dc2626') return '/assets/ribbons/brush_red.webp';
+  if (c === '#0d9488' || c === '#115e59') return '/assets/ribbons/brush_teal.webp';
+  return '/assets/ribbons/brush_yellow.webp';
+}
+
 function makeDishCircle(opts: {
   id: string;
   label: string;
@@ -216,17 +224,22 @@ function makeDishCircle(opts: {
 }): CanvasElement[] {
   const r = Math.round(opts.size / 2);
   const pad = opts.ringPad ?? 3;
-  const pillW = Math.round(opts.size * (opts.label.length > 15 ? 1.04 : 0.9));
-  const pillH = opts.label.length > 16 ? 46 : 42;
-  const txtW = pillW - 12;
+  const pillW =
+    opts.size <= 185
+      ? 188
+      : Math.round(opts.size * (opts.label.length > 15 ? 1.06 : 0.94));
+  const pillH = Math.max(opts.size <= 185 ? 40 : 48, Math.round(pillW / 4.8));
+  const txtW = Math.round(pillW * 0.84);
   const fontSize =
     opts.size <= 185
-      ? 16
-      : opts.label.length > 17
-      ? 15
-      : opts.label.length > 13
-      ? 17
-      : 20;
+      ? opts.label.length > 9
+        ? 20
+        : 23
+      : opts.label.length > 16
+      ? 24
+      : opts.label.length > 12
+      ? 28
+      : 32;
 
   const pillX =
     opts.labelPosition === 'bottom_left'
@@ -234,10 +247,10 @@ function makeDishCircle(opts: {
       : opts.cx - Math.round(pillW / 2);
   const pillY =
     opts.labelPosition === 'top'
-      ? opts.cy - r - pillH - 10
+      ? opts.cy - r - pillH - 8
       : opts.labelPosition === 'bottom_left'
       ? opts.cy + r - 38
-      : opts.cy + r - 12;
+      : opts.cy + r - 10;
 
   return [
     {
@@ -275,17 +288,16 @@ function makeDishCircle(opts: {
     },
     {
       id: `${opts.id}-pill`,
-      name: `${opts.label} Pill`,
+      name: `${opts.label} Brush`,
       roleTag: 'decorative',
-      type: 'shape',
-      shape: 'rect',
+      type: 'image',
       x: pillX,
       y: pillY,
       width: pillW,
       height: pillH,
-      fill: opts.labelBg,
-      radius: Math.round(pillH / 2),
-      rotation: 0,
+      src: ribbonForColor(opts.labelBg),
+      fit: 'contain',
+      rotation: -2,
       opacity: 1,
       locked: false,
       visible: true,
@@ -295,19 +307,20 @@ function makeDishCircle(opts: {
       name: `${opts.label} Label`,
       roleTag: 'dish_name',
       type: 'text',
-      x: pillX + 7,
-      y: pillY + Math.round((pillH - fontSize * 1.2) / 2),
+      x: opts.cx - Math.round(txtW / 2),
+      y: pillY + Math.round((pillH - fontSize * 1.15) / 2),
       width: txtW,
       height: pillH - 4,
       text: opts.label,
       fontSize,
-      fontFamily: 'Montserrat, sans-serif',
-      fontWeight: 800,
+      fontFamily: 'Bebas Neue, sans-serif',
+      fontWeight: 700,
       color: opts.labelColor,
       align: 'center',
       uppercase: true,
-      lineHeight: 1.1,
-      rotation: 0,
+      letterSpacing: 1,
+      lineHeight: 1.05,
+      rotation: -2,
       opacity: 1,
       locked: false,
       visible: true,
@@ -667,10 +680,10 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
         roleTag: 'decorative',
         type: 'shape',
         shape: 'ellipse',
-        x: 295,
-        y: 525,
-        width: 530,
-        height: 530,
+        x: 280,
+        y: 500,
+        width: 520,
+        height: 520,
         fill: '#D4AF37',
         rotation: 0,
         opacity: 1,
@@ -682,10 +695,10 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
         name: 'Royal Biryani Bowl',
         roleTag: 'food_image',
         type: 'image',
-        x: 303,
-        y: 533,
-        width: 514,
-        height: 514,
+        x: 288,
+        y: 508,
+        width: 504,
+        height: 504,
         src: '/assets/food/tight/royal_biryani.jpg',
         fit: 'cover',
         maskShape: 'circle',
@@ -953,7 +966,7 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     },
   },
 
-  // 8. Storefront Night Vibes (Min Order ₹300) — Full crisp storefront scene + editable dish circle, badge & footer
+  // 8. Storefront Night Vibes (Min Order ₹300) — Full crisp authentic storefront scene + clean editable timing/offer tag
   makePreservedBgTemplate({
     name: 'MC Storefront Night Launch',
     category: 'Burgers',
@@ -963,42 +976,77 @@ export const STARTER_TEMPLATES: StarterTemplateDef[] = [
     bgSrc: '/assets/templates/bg_storefront.webp',
     previewUrl: '/assets/templates/mc_storefront.jpg',
     foreground: [
-      ...makeDishCircle({ id: 'sf-dish', label: 'Special Shawarma ₹80', src: '/assets/food/shawarma_wrap.jpg', cx: 880, cy: 615, size: 220, labelBg: '#FACC15', labelColor: '#09090B', ringColor: '#FACC15' }),
       {
-        id: 'sf-offer-pill',
-        name: 'Promo Banner Bar',
+        id: 'sf-offer-chip-bg',
+        name: 'Optional Promo Brush',
         roleTag: 'decorative',
-        type: 'shape',
-        shape: 'rect',
-        x: 68,
-        y: 1236,
-        width: 944,
-        height: 68,
-        fill: '#09090B',
-        stroke: '#FACC15',
-        strokeWidth: 3,
-        radius: 34,
-        rotation: 0,
-        opacity: 0.92,
+        type: 'image',
+        x: 34,
+        y: 28,
+        width: 310,
+        height: 62,
+        src: '/assets/ribbons/brush_yellow.webp',
+        fit: 'contain',
+        rotation: -2,
+        opacity: 0.96,
         locked: false,
         visible: true,
       },
       {
         id: 'sf-offer-text',
-        name: 'Editable Promo Text',
+        name: 'Editable Offer Tag',
         roleTag: 'offer',
         type: 'text',
-        x: 90,
-        y: 1252,
-        width: 900,
+        x: 48,
+        y: 42,
+        width: 282,
         height: 40,
-        text: 'ORDER NOW: 75500 33109 · OPEN 7PM - 3AM · FREE DELIVERY 3KM',
-        fontSize: 25,
-        fontFamily: 'Montserrat, sans-serif',
-        fontWeight: 900,
-        color: '#FACC15',
+        text: "TONIGHT'S SPECIAL · 7PM-3AM",
+        fontSize: 22,
+        fontFamily: 'Bebas Neue, sans-serif',
+        fontWeight: 700,
+        color: '#09090B',
         align: 'center',
         uppercase: true,
+        letterSpacing: 1,
+        rotation: -2,
+        opacity: 1,
+        locked: false,
+        visible: true,
+      },
+      {
+        id: 'sf-minorder-bg',
+        name: 'Min Order Panel Patch',
+        roleTag: 'decorative',
+        type: 'shape',
+        shape: 'rect',
+        x: 884,
+        y: 176,
+        width: 174,
+        height: 82,
+        fill: '#08090C',
+        radius: 6,
+        rotation: 0,
+        opacity: 1,
+        locked: false,
+        visible: true,
+      },
+      {
+        id: 'sf-minorder-text',
+        name: 'Editable Min Order',
+        roleTag: 'offer',
+        type: 'text',
+        x: 888,
+        y: 184,
+        width: 166,
+        height: 70,
+        text: 'MINIMUM ORDER\n₹300',
+        fontSize: 23,
+        fontFamily: 'Bebas Neue, sans-serif',
+        fontWeight: 700,
+        color: '#FACC15',
+        align: 'center',
+        lineHeight: 1.15,
         rotation: 0,
         opacity: 1,
         locked: false,

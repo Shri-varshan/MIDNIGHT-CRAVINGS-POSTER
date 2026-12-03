@@ -65,13 +65,20 @@ def inpaint_regions(img: Image.Image, masks: list[MaskBox]) -> tuple[Image.Image
             continue
 
         _, nearest_idx = ndimage.distance_transform_edt(roi_mask, return_indices=True)
+        border_band = ndimage.binary_dilation(roi_mask, iterations=5) & (~roi_mask)
         for c in range(3):
             channel = roi[:, :, c]
             filled = channel[nearest_idx[0], nearest_idx[1]]
-            for sigma, iters in [(2.8, 4), (1.4, 3)]:
+            for sigma, iters in [(2.2, 3), (1.1, 2)]:
                 for _ in range(iters):
                     blurred = ndimage.gaussian_filter(filled, sigma=sigma)
                     filled = np.where(roi_mask, blurred, channel)
+            if np.any(border_band):
+                border_std = float(np.std(channel[border_band]))
+                if 1.5 < border_std < 18.0:
+                    rng = np.random.default_rng(42 + c)
+                    grain = rng.normal(0.0, border_std * 0.25, size=filled.shape)
+                    filled = np.where(roi_mask, filled + grain, channel)
             roi[:, :, c] = np.clip(filled, 0, 255)
 
         result[y0:y1, x0:x1] = roi
