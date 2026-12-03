@@ -38,7 +38,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Phone number or password is incorrect.' }, { status: 401 });
       }
       profile.lastLoginAt = new Date().toISOString();
-      await createSession(profile._id, { ip });
+      await createSession(profile._id, { ip }, {
+        phone: profile.phone,
+        name: profile.name,
+        role: profile.role,
+        isGuest: Boolean(profile.isGuest),
+      });
       await recordActivity({
         userId: profile._id,
         userRole: profile.role,

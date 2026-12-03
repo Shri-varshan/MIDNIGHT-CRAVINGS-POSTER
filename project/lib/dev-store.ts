@@ -111,14 +111,14 @@ export function getDevStore(): DevStore {
   }
 
   const now = new Date().toISOString();
-  const adminId = newDevId();
-  const managerId = newDevId();
+  const adminId = 'mc_admin_0001';
+  const managerId = 'mc_manager_0002';
 
   const adminHash = bcrypt.hashSync('MidnightAdmin#2026', 8);
   const managerHash = bcrypt.hashSync('MidnightDemo#2026', 8);
 
-  const templates = STARTER_TEMPLATES.map((tpl) => ({
-    _id: newDevId(),
+  const templates = STARTER_TEMPLATES.map((tpl, idx) => ({
+    _id: `mc_tpl_${String(idx + 1).padStart(2, '0')}`,
     name: tpl.name,
     category: tpl.category,
     width: tpl.width,
@@ -138,8 +138,8 @@ export function getDevStore(): DevStore {
     scheduledPurgeAt: null,
   }));
 
-  const foodImages = STARTER_FOOD_IMAGES.map((food) => ({
-    _id: newDevId(),
+  const foodImages = STARTER_FOOD_IMAGES.map((food, idx) => ({
+    _id: `mc_food_${String(idx + 1).padStart(2, '0')}`,
     name: food.name,
     category: food.category,
     tags: food.tags,
@@ -151,7 +151,7 @@ export function getDevStore(): DevStore {
   }));
 
   const firstTpl = templates[0];
-  const samplePosterId = newDevId();
+  const samplePosterId = 'mc_poster_starter_01';
 
   const posters = [
     {
@@ -182,7 +182,7 @@ export function getDevStore(): DevStore {
 
   g.__mcDevStore = {
     seedVersion: CURRENT_SEED_VERSION,
-    jwtSecret: crypto.randomBytes(32).toString('hex'),
+    jwtSecret: crypto.createHash('sha256').update('midnight-cravings-studio-local-jwt-2026').digest('hex'),
     profiles: [
       {
         _id: adminId,

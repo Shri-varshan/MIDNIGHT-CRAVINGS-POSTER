@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth-mongo';
 import type { TemplateRow } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,7 @@ const PRESET_SIZES = [
 
 export function NewPosterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const { refreshProfile } = useAuth();
   const [tab, setTab] = useState<'template' | 'blank'>('template');
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [title, setTitle] = useState('Midnight Cravings Promo');
@@ -25,9 +27,11 @@ export function NewPosterDialog({ open, onClose }: { open: boolean; onClose: () 
   const [customW, setCustomW] = useState<number | null>(null);
   const [customH, setCustomH] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setErrorMsg(null);
     fetch('/api/templates', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => setTemplates(d.templates ?? []))
@@ -39,25 +43,37 @@ export function NewPosterDialog({ open, onClose }: { open: boolean; onClose: () 
 
   async function create(template: TemplateRow | null) {
     setBusy(true);
-    const res = await fetch('/api/posters', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: title.trim() || 'Untitled poster',
-        width: template ? template.width : width,
-        height: template ? template.height : height,
-        templateId: template?.id ?? null,
-        layout: template ? template.layout : { backgroundColor: '#09090B', elements: [] },
-      }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      window.alert(data.error || 'Could not create poster.');
-      return;
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/posters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim() || 'Untitled poster',
+          width: template ? template.width : width,
+          height: template ? template.height : height,
+          templateId: template?.id ?? null,
+          layout: template ? template.layout : { backgroundColor: '#09090B', elements: [] },
+        }),
+      });
+      const data = await res.json();
+      setBusy(false);
+      if (res.status === 401) {
+        await refreshProfile();
+        onClose();
+        router.replace('/login');
+        return;
+      }
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Could not create poster.');
+        return;
+      }
+      onClose();
+      router.push(`/posters/${data.poster.id}/edit`);
+    } catch {
+      setBusy(false);
+      setErrorMsg('Network error while creating poster.');
     }
-    onClose();
-    router.push(`/posters/${data.poster.id}/edit`);
   }
 
   return (
@@ -67,8 +83,13 @@ export function NewPosterDialog({ open, onClose }: { open: boolean; onClose: () 
           <DialogTitle>Create New Poster</DialogTitle>
         </DialogHeader>
         <div className="space-y-2 pb-2">
-          <label className="text-sm font-medium text-zinc-700">Poster title</label>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          <label htmlFor="new-poster-title" className="text-sm font-medium text-zinc-700">Poster title</label>
+          <Input id="new-poster-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          {errorMsg && (
+            <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {errorMsg}
+            </p>
+          )}
         </div>
         <Tabs value={tab} onValueChange={(v) => setTab(v as 'template' | 'blank')}>
           <TabsList>

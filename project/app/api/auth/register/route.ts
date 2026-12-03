@@ -47,7 +47,12 @@ export async function POST(request: Request) {
         createdAt: now,
         lastLoginAt: now,
       });
-      await createSession(id, { ip });
+      await createSession(id, { ip }, {
+        phone: cleanPhone,
+        name: parsed.data.name,
+        role: assignedRole,
+        isGuest: false,
+      });
       await recordActivity({
         userId: id,
         userRole: assignedRole,

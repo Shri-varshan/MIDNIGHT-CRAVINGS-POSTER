@@ -29,11 +29,19 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 
 export async function createSession(
   profileId: string,
-  meta?: { userAgent?: string; ip?: string }
+  meta?: { userAgent?: string; ip?: string },
+  claims?: { phone?: string; name?: string; role?: UserRole; isGuest?: boolean }
 ): Promise<string> {
   const jti = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const token = await new SignJWT({ sub: profileId, jti })
+  const token = await new SignJWT({
+    sub: profileId,
+    jti,
+    ...(claims?.phone ? { phone: claims.phone } : {}),
+    ...(claims?.name ? { name: claims.name } : {}),
+    ...(claims?.role ? { role: claims.role } : {}),
+    ...(claims?.isGuest !== undefined ? { isGuest: claims.isGuest } : {}),
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('7d')
@@ -88,7 +96,14 @@ export async function clearSession() {
   cookies().set(COOKIE_NAME, '', { httpOnly: true, path: '/', maxAge: 0 });
 }
 
-export async function getSessionPayload(): Promise<{ profileId: string; jti: string | null } | null> {
+export async function getSessionPayload(): Promise<{
+  profileId: string;
+  jti: string | null;
+  phone?: string;
+  name?: string;
+  role?: UserRole;
+  isGuest?: boolean;
+} | null> {
   const token = cookies().get(COOKIE_NAME)?.value;
   if (!token) return null;
   try {
@@ -97,6 +112,10 @@ export async function getSessionPayload(): Promise<{ profileId: string; jti: str
     return {
       profileId: payload.sub,
       jti: typeof payload.jti === 'string' ? payload.jti : null,
+      phone: typeof payload.phone === 'string' ? payload.phone : undefined,
+      name: typeof payload.name === 'string' ? payload.name : undefined,
+      role: payload.role === 'admin' || payload.role === 'client_manager' ? payload.role : undefined,
+      isGuest: typeof payload.isGuest === 'boolean' ? payload.isGuest : undefined,
     };
   } catch {
     return null;
@@ -134,7 +153,25 @@ export async function requireAuth(): Promise<
         return { ok: false, response: NextResponse.json({ error: 'Session expired' }, { status: 401 }) };
       }
     }
-    const doc = store.profiles.find((p) => p._id === parsed.profileId && p.active);
+    let doc = store.profiles.find((p) => p._id === parsed.profileId && p.active);
+    if (!doc && parsed.phone) {
+      doc = store.profiles.find((p) => p.phone === parsed.phone && p.active);
+    }
+    if (!doc && parsed.name && parsed.role) {
+      // Rehydrate signed JWT user (e.g. guest or account across dev server restart / Vercel cold start)
+      doc = {
+        _id: parsed.profileId,
+        phone: parsed.phone || `session-${parsed.profileId.slice(0, 8)}`,
+        name: parsed.name,
+        passwordHash: '',
+        role: parsed.role,
+        active: true,
+        isGuest: Boolean(parsed.isGuest),
+        createdAt: new Date().toISOString(),
+        lastLoginAt: new Date().toISOString(),
+      };
+      store.profiles.push(doc);
+    }
     if (!doc) {
       return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
     }
